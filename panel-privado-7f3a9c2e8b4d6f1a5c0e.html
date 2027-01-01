@@ -13,15 +13,14 @@
 <div id="seriesField" hidden><h3>Episodios</h3><p class="muted">Añade cada capítulo con su nombre y enlace. Los cambios del borrador se guardan automáticamente en este navegador.</p><div id="episodes"></div><button class="btn secondary" id="addEpisode" type="button">＋ Añadir capítulo</button></div>
 <div class="row" style="margin-top:18px"><button class="btn primary" id="save">Guardar en catálogo</button><button class="btn secondary" id="reset" type="button">Limpiar formulario</button></div><p class="status" id="status" aria-live="polite"></p></div>
 <div class="panel"><h2>Contenido publicado</h2><div id="list"></div></div>
-</section><p class="muted" style="margin-top:20px">Nota: esta versión guarda los datos en el almacenamiento local de este navegador. No sincroniza entre dispositivos. La clave de acceso del prototipo está en el código del sitio y no debe considerarse una protección fuerte.</p></main>
+</section><p class="muted" style="margin-top:20px">La contraseña se verifica en el servidor mediante un hash scrypt. El catálogo de esta versión sigue guardándose únicamente en el almacenamiento local de este navegador y no se sincroniza entre dispositivos.</p></main>
 <script>
-const PASSWORD='VePix-Panel-2701';
 const KEY='vepix.catalog.v1',DRAFT='vepix.admin.draft.v1';
 const $=id=>document.getElementById(id);let editing=-1,episodes=[];
 function url(v){try{const u=new URL(v);return ['http:','https:'].includes(u.protocol)?u.href:''}catch{return ''}}
 function read(){try{const x=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(x)?x:[]}catch{return []}}
 function write(items){localStorage.setItem(KEY,JSON.stringify(items))}
-function access(){if($('pass').value!==PASSWORD){$('loginError').textContent='Contraseña incorrecta.';return}$('login').hidden=true;$('app').hidden=false;render();restoreDraft()}
+async function access(){const button=$('enter');button.disabled=true;$('loginError').textContent='Verificando…';try{const response=await fetch('/api/admin-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('pass').value}),cache:'no-store'});const result=await response.json();if(!response.ok||!result.ok){$('loginError').textContent=result.error||'No se pudo iniciar sesión.';return}$('pass').value='';$('login').hidden=true;$('app').hidden=false;render();restoreDraft()}catch{$('loginError').textContent='No se pudo conectar con el servidor.'}finally{button.disabled=false}}
 $('enter').onclick=access;$('pass').addEventListener('keydown',e=>{if(e.key==='Enter')access()});
 function draft(){const data={title:$('title').value,kind:$('kind').value,thumb:$('thumb').value,desc:$('desc').value,video:$('video').value,episodes};try{localStorage.setItem(DRAFT,JSON.stringify(data))}catch{}}
 ['title','kind','thumb','desc','video'].forEach(id=>$(id).addEventListener('input',()=>{draft();toggleKind()}));
