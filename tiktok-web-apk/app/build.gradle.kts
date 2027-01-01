@@ -4,15 +4,28 @@ plugins {
 }
 
 android {
-    namespace = "com.limenzapantera.tiktokweb"
+    namespace = "com.vepix.tiktok"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.limenzapantera.tiktokweb"
+        applicationId = "com.vepix.tiktok"
         minSdk = 23
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+        debug {
+            isMinifyEnabled = false
+        }
     }
 
     compileOptions {
