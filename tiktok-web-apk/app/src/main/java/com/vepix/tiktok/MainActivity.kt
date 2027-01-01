@@ -1,6 +1,7 @@
 package com.vepix.tiktok
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -16,10 +17,8 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.widget.Toast
-import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AppCompatActivity
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var progress: ProgressBar
     private var fullscreenView: View? = null
@@ -58,7 +57,8 @@ class MainActivity : AppCompatActivity() {
             allowContentAccess = false
             cacheMode = WebSettings.LOAD_DEFAULT
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            userAgentString = userAgentString.replace("; wv", "")
+            useWideViewPort = true
+            loadWithOverviewMode = true
         }
 
         webView.webViewClient = object : WebViewClient() {
@@ -70,7 +70,6 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (uri.scheme == "http" || uri.scheme == "https") {
                     openExternal(uri)
-                    return true
                 }
                 return true
             }
@@ -90,10 +89,7 @@ class MainActivity : AppCompatActivity() {
                 fullscreenView = view
                 fullscreenCallback = callback
                 originalSystemUi = window.decorView.systemUiVisibility
-                (webView.parent as FrameLayout).addView(
-                    view,
-                    FrameLayout.LayoutParams(-1, -1)
-                )
+                (webView.parent as FrameLayout).addView(view, FrameLayout.LayoutParams(-1, -1))
                 webView.visibility = View.GONE
                 progress.visibility = View.GONE
                 window.decorView.systemUiVisibility = (
@@ -107,26 +103,14 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onHideCustomView() {
-                exitFullscreen()
+                exitFullscreen(notifyWeb = false)
             }
         }
 
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (fullscreenView != null) {
-                    exitFullscreen()
-                } else if (webView.canGoBack()) {
-                    webView.goBack()
-                } else {
-                    finish()
-                }
-            }
-        })
-
         if (savedInstanceState == null) {
             webView.loadUrl(HOME)
-        } else {
-            webView.restoreState(savedInstanceState) ?: webView.loadUrl(HOME)
+        } else if (webView.restoreState(savedInstanceState) == null) {
+            webView.loadUrl(HOME)
         }
     }
 
@@ -138,17 +122,26 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun exitFullscreen() {
+    private fun exitFullscreen(notifyWeb: Boolean = true) {
         val view = fullscreenView ?: return
         (webView.parent as? FrameLayout)?.removeView(view)
         fullscreenView = null
         webView.visibility = View.VISIBLE
         window.decorView.systemUiVisibility = originalSystemUi
-        fullscreenCallback?.onCustomViewHidden()
+        if (notifyWeb) fullscreenCallback?.onCustomViewHidden()
         fullscreenCallback = null
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    @Deprecated("Deprecated in Android API; retained for broad device compatibility")
+    override fun onBackPressed() {
+        when {
+            fullscreenView != null -> exitFullscreen()
+            webView.canGoBack() -> webView.goBack()
+            else -> super.onBackPressed()
+        }
+    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         webView.saveState(outState)
