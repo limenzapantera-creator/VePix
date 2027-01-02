@@ -192,6 +192,7 @@ class MainActivity : Activity() {
 
     private fun undoStroke() {
         if (undo.isNotEmpty()) {
+            redo.addLast(frames[current].copy(Bitmap.Config.ARGB_8888, true))
             frames[current].recycle()
             frames[current] = undo.removeLast()
             refresh()
@@ -403,6 +404,8 @@ class MainActivity : Activity() {
         }
         private var lastX = 0f
         private var lastY = 0f
+        private var startX = 0f
+        private var startY = 0f
         private var drawing = false
         private val checker = Paint()
         private val canvasPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -473,17 +476,37 @@ class MainActivity : Activity() {
                     if (event.x < left || event.x > left + side || event.y < top || event.y > top + side) return false
                     undo.addLast(frames[current].copy(Bitmap.Config.ARGB_8888, true))
                     while (undo.size > 12) undo.removeFirst().recycle()
-                    lastX = x; lastY = y; drawing = true
+                    lastX = x; lastY = y; startX = x; startY = y; drawing = true
+                    if (toolMode == 0) {
+                        paint.color = if (eraser) Color.TRANSPARENT else brushColor
+                        paint.xfermode = if (eraser) PorterDuffXfermode(PorterDuff.Mode.CLEAR) else null
+                        paint.strokeWidth = brushWidth
+                        Canvas(frames[current]).drawPoint(x, y, paint)
+                    }
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> if (drawing) {
-                    val c = Canvas(frames[current])
-                    paint.color = if (eraser) Color.TRANSPARENT else brushColor; paint.xfermode = if (eraser) PorterDuffXfermode(PorterDuff.Mode.CLEAR) else null; paint.strokeWidth = brushWidth
-                    c.drawLine(lastX, lastY, x, y, paint)
-                    lastX = x; lastY = y; invalidate()
+                    if (toolMode == 0) {
+                        val c = Canvas(frames[current])
+                        paint.color = if (eraser) Color.TRANSPARENT else brushColor
+                        paint.xfermode = if (eraser) PorterDuffXfermode(PorterDuff.Mode.CLEAR) else null
+                        paint.strokeWidth = brushWidth
+                        c.drawLine(lastX, lastY, x, y, paint)
+                        lastX = x; lastY = y
+                    }
+                    invalidate()
                     return true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (drawing && event.action == MotionEvent.ACTION_UP && toolMode != 0) {
+                        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = brushColor; style = Paint.Style.STROKE; strokeWidth = brushWidth }
+                        val target = Canvas(frames[current])
+                        when (toolMode) {
+                            1 -> target.drawLine(startX, startY, x, y, p)
+                            2 -> target.drawRect(min(startX,x), min(startY,y), max(startX,x), max(startY,y), p)
+                            3 -> target.drawOval(min(startX,x), min(startY,y), max(startX,x), max(startY,y), p)
+                        }
+                    }
                     drawing = false; invalidate(); return true
                 }
             }
