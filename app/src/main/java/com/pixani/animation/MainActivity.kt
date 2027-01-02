@@ -189,8 +189,15 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
             }
-            item.addView(number, LinearLayout.LayoutParams(-1, dp(15)))
-            timeline.addView(item, LinearLayout.LayoutParams(dp(50), dp(52)))
+            item.addView(number, LinearLayout.LayoutParams(-1, dp(13)))
+            val durationLabel = TextView(this).apply {
+                text = "${frameDurations.getOrElse(index) { 1000 / fps }} ms"
+                textSize = 8f
+                gravity = Gravity.CENTER
+                setTextColor(Color.LTGRAY)
+            }
+            item.addView(durationLabel, LinearLayout.LayoutParams(-1, dp(12)))
+            timeline.addView(item, LinearLayout.LayoutParams(dp(54), dp(62)))
         }
     }
 
@@ -779,8 +786,12 @@ class MainActivity : Activity() {
                 y += cell; row++
             }
             if (onion && current > 0) {
-                canvasPaint.alpha = 55
+                canvasPaint.alpha = 45
                 canvas.drawBitmap(frames[current - 1], null, dest, canvasPaint)
+            }
+            if (onion && current < frames.lastIndex) {
+                canvasPaint.alpha = 28
+                canvas.drawBitmap(frames[current + 1], null, dest, canvasPaint)
             }
             canvasPaint.alpha = 255
             canvas.drawBitmap(frames[current], null, dest, canvasPaint)
