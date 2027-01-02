@@ -246,9 +246,9 @@ class MainActivity : Activity() {
         finishSelectionForFrameChange()
         frames.add(current + 1, Bitmap.createBitmap(frames[current].width, frames[current].height, Bitmap.Config.ARGB_8888))
         frameDurations.add(current + 1, frameDurations.getOrElse(current) { 1000 / fps })
-        redo.clear()
         current++
-        undo.clear(); refresh()
+        clearHistory()
+        refresh()
     }
 
     private fun duplicateFrame() {
@@ -258,8 +258,11 @@ class MainActivity : Activity() {
         }
         finishSelectionForFrameChange()
         val copy = frames[current].copy(Bitmap.Config.ARGB_8888, true)
-        frames.add(current + 1, copy); frameDurations.add(current + 1, frameDurations.getOrElse(current) { 1000 / fps }); current++; redo.clear()
-        undo.clear(); refresh()
+        frames.add(current + 1, copy)
+        frameDurations.add(current + 1, frameDurations.getOrElse(current) { 1000 / fps })
+        current++
+        clearHistory()
+        refresh()
     }
 
     private fun reorderFrame(delta: Int) {
@@ -285,7 +288,8 @@ class MainActivity : Activity() {
     private fun moveFrame(delta: Int) {
         if (current + delta in frames.indices) finishSelectionForFrameChange()
         current = (current + delta).coerceIn(0, frames.lastIndex)
-        undo.clear(); refresh()
+        clearHistory()
+        refresh()
     }
 
     private fun deselectRegion() {
