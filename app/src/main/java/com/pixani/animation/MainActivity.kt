@@ -768,7 +768,7 @@ class MainActivity : Activity() {
                 contentResolver.openOutputStream(uri)?.use { output ->
                     ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                         zip.putNextEntry(ZipEntry("project.txt"))
-                        zip.write("PIXANI2\nFPS=$projectFps\nWIDTH=${copies[0].width}\nHEIGHT=${copies[0].height}\nDURATIONS=${durations.joinToString(",")}\n".toByteArray())
+                        zip.write("PIXANI2\nFPS=$projectFps\nWIDTH=${copies[0].width}\nHEIGHT=${copies[0].height}\nDURATIONS=${durations.joinToString(",")}\nONION=${if (onion) 1 else 0}\nONION_PREV=$onionPreviousAlpha\nONION_NEXT=$onionNextAlpha\n".toByteArray())
                         zip.closeEntry()
                         copies.forEachIndexed { index, bitmap ->
                             zip.putNextEntry(ZipEntry("frames/${index.toString().padStart(5, '0')}.png"))
@@ -804,6 +804,9 @@ class MainActivity : Activity() {
                                 loadedFps = Regex("FPS=(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 12
                                 loadedDurations.clear()
                                 loadedDurations.addAll(Regex("DURATIONS=([0-9,]+)").find(text)?.groupValues?.get(1)?.split(",")?.mapNotNull { it.toIntOrNull()?.coerceIn(16, 10000) } ?: emptyList())
+                                onion = Regex("ONION=(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull()?.let { it != 0 } ?: true
+                                onionPreviousAlpha = Regex("ONION_PREV=(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 255) ?: 45
+                                onionNextAlpha = Regex("ONION_NEXT=(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 255) ?: 28
                             } else if (entry.name.startsWith("frames/") && entry.name.endsWith(".png")) {
                                 val bytes = ByteArrayOutputStream()
                                 bytes.write(readZipEntryLimited(zip))
@@ -896,7 +899,7 @@ class MainActivity : Activity() {
             java.io.FileOutputStream(temporary).use { output ->
                 ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                     zip.putNextEntry(ZipEntry("project.txt"))
-                    zip.write("PIXANI2\nFPS=$savedFps\nWIDTH=${copies[0].width}\nHEIGHT=${copies[0].height}\nDURATIONS=${durations.joinToString(",")}\n".toByteArray())
+                    zip.write("PIXANI2\nFPS=$savedFps\nWIDTH=${copies[0].width}\nHEIGHT=${copies[0].height}\nDURATIONS=${durations.joinToString(",")}\nONION=${if (onion) 1 else 0}\nONION_PREV=$onionPreviousAlpha\nONION_NEXT=$onionNextAlpha\n".toByteArray())
                     zip.closeEntry()
                     copies.forEachIndexed { index, bitmap ->
                         zip.putNextEntry(ZipEntry("frames/${index.toString().padStart(5, '0')}.png"))
