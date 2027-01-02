@@ -140,13 +140,11 @@ class MainActivity : Activity() {
     }
 
     private fun composeFrame(index: Int): Bitmap {
-        ensureLayerState()
         val layers = frameLayers[index].map { LayerSnapshot(it.name, it.bitmap, it.visible, it.opacity) }
         return composeLayers(layers, frames[index].width, frames[index].height)
     }
 
     private fun drawFrameLayers(canvas: Canvas, index: Int, destination: RectF, overallAlpha: Int = 255) {
-        ensureLayerState()
         frameLayers[index].forEach { layer ->
             if (layer.visible && layer.opacity > 0 && !layer.bitmap.isRecycled) {
                 val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
@@ -158,7 +156,6 @@ class MainActivity : Activity() {
     }
 
     private fun composeThumbnail(index: Int): Bitmap {
-        ensureLayerState()
         val width = dp(42).coerceAtLeast(1)
         val height = dp(34).coerceAtLeast(1)
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -1808,6 +1805,7 @@ class MainActivity : Activity() {
     // changing frames or triggering undo while compression is running.
     private fun snapshotFrames(): Pair<List<Bitmap>, List<Int>> {
         commitSelectionMove()
+        ensureLayerState()
         val copies = mutableListOf<Bitmap>()
         // A full 120-frame snapshot is about 106 MiB at 480×480 ARGB_8888.
         // Keep a conservative heap reserve so export/autosave cannot consume
