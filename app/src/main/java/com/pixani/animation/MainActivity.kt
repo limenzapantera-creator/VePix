@@ -1346,6 +1346,8 @@ class MainActivity : Activity() {
             var containsLayers = false
             var expectedFrameCount = 0
             var loadedFps = 12
+            var loadedWidth = canvasWidth
+            var loadedHeight = canvasHeight
             val loadedDurations = mutableListOf<Int>()
             try {
                 contentResolver.openInputStream(uri)?.use { input ->
@@ -1356,6 +1358,8 @@ class MainActivity : Activity() {
                                 entry.name == "project.txt" -> {
                                     val metadata = readZipEntryLimited(zip).toString(Charsets.UTF_8.name())
                                     loadedFps = Regex("FPS=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull() ?: 12
+                                    loadedWidth = Regex("WIDTH=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(64, 1024)?.takeIf { it % 2 == 0 } ?: 480
+                                    loadedHeight = Regex("HEIGHT=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(64, 1024)?.takeIf { it % 2 == 0 } ?: 480
                                     loadedDurations.clear()
                                     loadedDurations.addAll(Regex("DURATIONS=([0-9,]+)").find(metadata)?.groupValues?.get(1)?.split(",")?.mapNotNull { it.toIntOrNull()?.coerceIn(16, 10000) } ?: emptyList())
                                     onion = Regex("ONION=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.let { it != 0 } ?: true
@@ -1391,14 +1395,14 @@ class MainActivity : Activity() {
                                     if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120 && layerIndex in 0 until 12) {
                                         val frameMap = loadedLayerBitmaps.getOrPut(frameIndex) { mutableMapOf() }
                                         if (frameMap.size < 12) {
-                                            val bitmap = decodeProjectBitmap(readZipEntryLimited(zip))
+                                            val bitmap = decodeProjectBitmap(readZipEntryLimited(zip), loadedWidth, loadedHeight)
                                             if (bitmap != null) frameMap[layerIndex] = bitmap
                                         }
                                     }
                                 }
                                 entry.name.startsWith("frames/") && entry.name.endsWith(".png") -> {
                                     if (!containsLayers && loaded.size < 120) {
-                                        decodeProjectBitmap(readZipEntryLimited(zip))?.let { loaded.add(it) }
+                                        decodeProjectBitmap(readZipEntryLimited(zip), loadedWidth, loadedHeight)?.let { loaded.add(it) }
                                     }
                                 }
                             }
@@ -1449,6 +1453,8 @@ class MainActivity : Activity() {
                             }
                         }
                         clearHistory()
+                        canvasWidth = loadedWidth
+                        canvasHeight = loadedHeight
                         frameDurations.clear()
                         frameDurations.addAll(frames.indices.map { loadedDurations.getOrNull(it) ?: (1000 / loadedFps.coerceIn(1, 30)) })
                         fps = loadedFps.coerceIn(1, 30)
@@ -1485,7 +1491,7 @@ class MainActivity : Activity() {
         return output.toByteArray()
     }
 
-    private fun decodeProjectBitmap(bytes: ByteArray): Bitmap? {
+    private fun decodeProjectBitmap(bytes: ByteArray, targetWidth: Int = canvasWidth, targetHeight: Int = canvasHeight): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -1498,14 +1504,14 @@ class MainActivity : Activity() {
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
         // PixAni's drawing tools, hit testing and imports use a consistent 480×480 canvas.
         // Normalize older or externally-created project frames before putting them in the timeline.
-        if (decoded.width == 480 && decoded.height == 480) return decoded
+        if (decoded.width == targetWidth && decoded.height == targetHeight) return decoded
         return try {
-            val normalized = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
-            val scale = min(480f / decoded.width, 480f / decoded.height)
+            val normalized = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+            val scale = min(targetWidth.toFloat() / decoded.width, targetHeight.toFloat() / decoded.height)
             val width = decoded.width * scale
             val height = decoded.height * scale
-            val left = (480f - width) / 2f
-            val top = (480f - height) / 2f
+            val left = (targetWidth.toFloat() - width) / 2f
+            val top = (targetHeight.toFloat() - height) / 2f
             Canvas(normalized).drawBitmap(
                 decoded, null, RectF(left, top, left + width, top + height),
                 Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -1577,6 +1583,8 @@ class MainActivity : Activity() {
         try {
             val restoredDurations = mutableListOf<Int>()
             var restoredFps = fps
+            var restoredWidth = canvasWidth
+            var restoredHeight = canvasHeight
             var containsLayers = false
             var expectedFrameCount = 0
             java.io.FileInputStream(file).use { input ->
@@ -1587,6 +1595,8 @@ class MainActivity : Activity() {
                             entry.name == "project.txt" -> {
                                 val metadata = readZipEntryLimited(zip).toString(Charsets.UTF_8.name())
                                 restoredFps = Regex("FPS=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 30) ?: restoredFps
+                                restoredWidth = Regex("WIDTH=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(64, 1024)?.takeIf { it % 2 == 0 } ?: 480
+                                restoredHeight = Regex("HEIGHT=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(64, 1024)?.takeIf { it % 2 == 0 } ?: 480
                                 val durationLine = Regex("DURATIONS=([0-9,]+)").find(metadata)?.groupValues?.get(1)
                                 if (durationLine != null) restoredDurations.addAll(durationLine.split(",").mapNotNull { it.toIntOrNull()?.coerceIn(16, 10000) })
                                 onion = Regex("ONION=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.let { it != 0 } ?: onion
@@ -1619,11 +1629,11 @@ class MainActivity : Activity() {
                                 val layerIndex = parts.getOrNull(2)?.removeSuffix(".png")?.toIntOrNull()
                                 if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120 && layerIndex in 0 until 12) {
                                     val frameMap = restoredLayerBitmaps.getOrPut(frameIndex) { mutableMapOf() }
-                                    if (frameMap.size < 12) decodeProjectBitmap(readZipEntryLimited(zip))?.let { frameMap[layerIndex] = it }
+                                    if (frameMap.size < 12) decodeProjectBitmap(readZipEntryLimited(zip), restoredWidth, restoredHeight)?.let { frameMap[layerIndex] = it }
                                 }
                             }
                             entry.name.startsWith("frames/") && entry.name.endsWith(".png") -> {
-                                if (!containsLayers && restored.size < 120) decodeProjectBitmap(readZipEntryLimited(zip))?.let { restored.add(it) }
+                                if (!containsLayers && restored.size < 120) decodeProjectBitmap(readZipEntryLimited(zip), restoredWidth, restoredHeight)?.let { restored.add(it) }
                             }
                         }
                         zip.closeEntry()
@@ -1669,6 +1679,8 @@ class MainActivity : Activity() {
                         frames += bitmap
                     }
                 }
+                canvasWidth = restoredWidth
+                canvasHeight = restoredHeight
                 fps = restoredFps
                 frameDurations.clear()
                 frameDurations.addAll(frames.indices.map { restoredDurations.getOrNull(it) ?: (1000 / fps).coerceIn(16, 10000) })
