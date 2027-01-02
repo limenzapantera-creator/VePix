@@ -115,6 +115,13 @@ class MainActivity : Activity() {
         return required <= (available * budgetFraction).toLong()
     }
 
+    private fun historyLimit(bitmap: Bitmap): Int {
+        val runtime = Runtime.getRuntime()
+        val available = (runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()).coerceAtLeast(0L)
+        val bytes = bitmap.width.toLong() * bitmap.height.toLong() * 4L
+        return ((available * 0.20) / bytes.coerceAtLeast(1L)).toInt().coerceIn(1, 12)
+    }
+
     private fun hasLayerLoadBudget(layerCount: Int, width: Int, height: Int): Boolean {
         val runtime = Runtime.getRuntime()
         val available = (runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()).coerceAtLeast(0L)
@@ -960,15 +967,21 @@ class MainActivity : Activity() {
     }
 
     private fun pushUndoSnapshot(): Boolean {
+        val source = frames[current]
+        if (!canAllocateBitmaps(1, source.width, source.height, 0.30)) {
+            Toast.makeText(this, "Memoria reservada para el dibujo. No se pudo guardar el historial.", Toast.LENGTH_LONG).show()
+            return false
+        }
         val snapshot = try {
-            frames[current].copy(Bitmap.Config.ARGB_8888, true)
+            source.copy(Bitmap.Config.ARGB_8888, true)
                 ?: throw OutOfMemoryError("No se pudo crear la copia")
         } catch (_: OutOfMemoryError) {
             Toast.makeText(this, "Memoria insuficiente para guardar el historial. Cierra otras apps.", Toast.LENGTH_LONG).show()
             return false
         }
         undo.addLast(snapshot)
-        while (undo.size > 12) undo.removeFirst().recycle()
+        val limit = historyLimit(source)
+        while (undo.size > limit) undo.removeFirst().recycle()
         redo.forEach { if (!it.isRecycled) it.recycle() }
         redo.clear()
         return true
@@ -977,15 +990,21 @@ class MainActivity : Activity() {
     private fun undoStroke() {
         finishSelectionForFrameChange()
         if (undo.isNotEmpty()) {
+            val source = frames[current]
+            if (!canAllocateBitmaps(1, source.width, source.height, 0.30)) {
+                Toast.makeText(this, "No hay memoria para deshacer sin perder el estado actual.", Toast.LENGTH_LONG).show()
+                return
+            }
             val currentCopy = try {
-                frames[current].copy(Bitmap.Config.ARGB_8888, true)
+                source.copy(Bitmap.Config.ARGB_8888, true)
                     ?: throw OutOfMemoryError("No se pudo crear la copia")
             } catch (_: OutOfMemoryError) {
                 Toast.makeText(this, "No hay memoria para deshacer sin perder el estado actual.", Toast.LENGTH_LONG).show()
                 return
             }
             redo.addLast(currentCopy)
-            while (redo.size > 12) redo.removeFirst().recycle()
+            val limit = historyLimit(source)
+            while (redo.size > limit) redo.removeFirst().recycle()
             frames[current].recycle()
             val restored = undo.removeLast()
             frameLayers[current][activeLayerIndices[current]].bitmap = restored
@@ -997,15 +1016,21 @@ class MainActivity : Activity() {
     private fun redoStroke() {
         finishSelectionForFrameChange()
         if (redo.isNotEmpty()) {
+            val source = frames[current]
+            if (!canAllocateBitmaps(1, source.width, source.height, 0.30)) {
+                Toast.makeText(this, "No hay memoria para rehacer sin perder el estado actual.", Toast.LENGTH_LONG).show()
+                return
+            }
             val currentCopy = try {
-                frames[current].copy(Bitmap.Config.ARGB_8888, true)
+                source.copy(Bitmap.Config.ARGB_8888, true)
                     ?: throw OutOfMemoryError("No se pudo crear la copia")
             } catch (_: OutOfMemoryError) {
                 Toast.makeText(this, "No hay memoria para rehacer sin perder el estado actual.", Toast.LENGTH_LONG).show()
                 return
             }
             undo.addLast(currentCopy)
-            while (undo.size > 12) undo.removeFirst().recycle()
+            val limit = historyLimit(source)
+            while (undo.size > limit) undo.removeFirst().recycle()
             frames[current].recycle()
             val restored = redo.removeLast()
             frameLayers[current][activeLayerIndices[current]].bitmap = restored
