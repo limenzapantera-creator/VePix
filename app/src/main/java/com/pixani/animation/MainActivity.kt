@@ -55,6 +55,7 @@ class MainActivity : Activity() {
     private val player = object : Runnable {
         override fun run() {
             if (!playing || frames.isEmpty()) return
+            finishSelectionForFrameChange()
             current = (current + 1) % frames.size
             refresh()
             handler.postDelayed(this, frameDurations.getOrElse(current) { 1000 / fps }.toLong().coerceIn(16L, 10000L))
@@ -302,6 +303,7 @@ class MainActivity : Activity() {
             .setMessage("Se borrará el contenido del cuadro actual. Puedes deshacer la acción.")
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Limpiar") { _, _ ->
+                finishSelectionForFrameChange()
                 pushUndoSnapshot()
                 frames[current].eraseColor(Color.TRANSPARENT)
                 refresh()
@@ -378,6 +380,7 @@ class MainActivity : Activity() {
     }
 
     private fun undoStroke() {
+        finishSelectionForFrameChange()
         if (undo.isNotEmpty()) {
             redo.addLast(frames[current].copy(Bitmap.Config.ARGB_8888, true))
             while (redo.size > 12) redo.removeFirst().recycle()
@@ -388,6 +391,7 @@ class MainActivity : Activity() {
     }
 
     private fun redoStroke() {
+        finishSelectionForFrameChange()
         if (redo.isNotEmpty()) {
             undo.addLast(frames[current].copy(Bitmap.Config.ARGB_8888, true))
             while (undo.size > 12) undo.removeFirst().recycle()
@@ -428,6 +432,7 @@ class MainActivity : Activity() {
         val actions = arrayOf("Voltear horizontal", "Voltear vertical", "Girar 90°", "Girar 180°")
         AlertDialog.Builder(this).setTitle("Transformar fotograma")
             .setItems(actions) { _, which ->
+                finishSelectionForFrameChange()
                 pushUndoSnapshot()
                 val source = frames[current]
                 val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
