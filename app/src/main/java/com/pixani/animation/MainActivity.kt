@@ -1386,6 +1386,8 @@ class MainActivity : Activity() {
                     }
                 } ?: throw IllegalStateException("No se pudo abrir el destino")
                 runOnUiThread { Toast.makeText(this, "Proyecto con capas guardado", Toast.LENGTH_LONG).show() }
+            } catch (_: OutOfMemoryError) {
+                runOnUiThread { Toast.makeText(this, "Memoria insuficiente para guardar el proyecto.", Toast.LENGTH_LONG).show() }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this, "Error guardando: ${e.message}", Toast.LENGTH_LONG).show() }
             } finally {
@@ -1624,6 +1626,7 @@ class MainActivity : Activity() {
                 temporary.copyTo(target, overwrite = true)
                 temporary.delete()
             }
+        } catch (_: OutOfMemoryError) {
         } catch (_: Exception) {
         } finally {
             releaseLayerSnapshots(layers)
@@ -2039,6 +2042,8 @@ class MainActivity : Activity() {
                     }
                 } ?: throw IllegalStateException("No se pudo abrir el destino")
                 runOnUiThread { Toast.makeText(this, "Hoja de sprites exportada: $columns × $rows", Toast.LENGTH_LONG).show() }
+            } catch (_: OutOfMemoryError) {
+                runOnUiThread { Toast.makeText(this, "No hay memoria para crear la hoja de sprites.", Toast.LENGTH_LONG).show() }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this, "Error al exportar hoja: " + e.message, Toast.LENGTH_LONG).show() }
             } finally {
@@ -2071,6 +2076,8 @@ class MainActivity : Activity() {
                     }
                 } ?: throw IllegalStateException("No se pudo abrir el destino")
                 runOnUiThread { Toast.makeText(this, "Fotogramas exportados en ZIP", Toast.LENGTH_LONG).show() }
+            } catch (_: OutOfMemoryError) {
+                runOnUiThread { Toast.makeText(this, "No hay memoria para exportar los fotogramas.", Toast.LENGTH_LONG).show() }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this, "Error al exportar: ${e.message}", Toast.LENGTH_LONG).show() }
             } finally {
