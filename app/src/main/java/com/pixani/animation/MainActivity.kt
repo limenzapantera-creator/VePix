@@ -574,7 +574,7 @@ class MainActivity : Activity() {
         if (!::canvasView.isInitialized) return
         current = current.coerceIn(0, frames.lastIndex)
         ensureLayerState()
-        frameLabel.text = "Cuadro ${current + 1} / ${frames.size} · ${frameLayers[current].size} capas"
+        frameLabel.text = "Cuadro ${current + 1} / ${frames.size} · ${canvasWidth}×${canvasHeight} · ${frameLayers[current].size} capas"
         fpsLabel.text = "${fps} FPS"
         if (::playbackButton.isInitialized) playbackButton.text = if (playing) "Pausa" else "Reproducir"
         canvasView.invalidate()
