@@ -383,7 +383,7 @@ class MainActivity : Activity() {
         tools.addView(button("Regla") { showRuler = !showRuler; refresh() })
         tools.addView(button("Cuadrícula") { showGrid = !showGrid; refresh() })
         tools.addView(button(if (symmetry) "Simetría ✓" else "Simetría") { symmetry = !symmetry; refresh() })
-        tools.addView(button("Limpiar") { clearCurrentFrame() })
+        tools.addView(button("Limpiar capa") { clearCurrentFrame() })
         tools.addView(button("Color") { showColorDialog() })
         tools.addView(button("RGB") { showRgbDialog() })
         tools.addView(button("HEX") { showHexDialog() })
@@ -714,8 +714,8 @@ class MainActivity : Activity() {
 
     private fun clearCurrentFrame() {
         AlertDialog.Builder(this)
-            .setTitle("Limpiar fotograma")
-            .setMessage("Se borrará el contenido del cuadro actual. Puedes deshacer la acción.")
+            .setTitle("Limpiar capa activa")
+            .setMessage("Se borrará el contenido de la capa seleccionada. Puedes deshacer la acción.")
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Limpiar") { _, _ ->
                 finishSelectionForFrameChange()
@@ -1202,7 +1202,7 @@ class MainActivity : Activity() {
                 contentResolver.openOutputStream(uri)?.use { output ->
                     ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                         val metadata = StringBuilder()
-                        metadata.append("PIXANI3\nFPS=$projectFps\nWIDTH=480\nHEIGHT=480\n")
+                        metadata.append("PIXANI3\nFPS=$projectFps\nWIDTH=480\nHEIGHT=480\nFRAME_COUNT=${layers.size}\n")
                         metadata.append("DURATIONS=${durations.joinToString(",")}\n")
                         metadata.append("ONION=${if (savedOnion) 1 else 0}\nONION_PREV=$previousAlpha\nONION_NEXT=$nextAlpha\nLAYERS=1\n")
                         layers.forEachIndexed { frameIndex, frameLayersSnapshot ->
@@ -1246,6 +1246,7 @@ class MainActivity : Activity() {
             val layerMetadata = mutableMapOf<Pair<Int, Int>, Triple<String, Boolean, Int>>()
             val savedActiveIndices = mutableMapOf<Int, Int>()
             var containsLayers = false
+            var expectedFrameCount = 0
             var loadedFps = 12
             val loadedDurations = mutableListOf<Int>()
             try {
@@ -1263,6 +1264,7 @@ class MainActivity : Activity() {
                                     onionPreviousAlpha = Regex("ONION_PREV=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 255) ?: 45
                                     onionNextAlpha = Regex("ONION_NEXT=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 255) ?: 28
                                     containsLayers = Regex("LAYERS=1").containsMatchIn(metadata)
+                                    expectedFrameCount = Regex("FRAME_COUNT=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 120) ?: 0
                                     metadata.lineSequence().filter { it.startsWith("ACTIVE=") }.forEach { line ->
                                         val parts = line.removePrefix("ACTIVE=").split(",")
                                         if (parts.size == 2) {
@@ -1320,6 +1322,13 @@ class MainActivity : Activity() {
                     }
                 }
                 val useLayerData = rebuiltLayers.isNotEmpty()
+                if (containsLayers && expectedFrameCount > 0) {
+                    if (rebuiltLayers.size != expectedFrameCount) throw IllegalArgumentException("El proyecto tiene capas incompletas")
+                    for (frameIndex in 0 until expectedFrameCount) {
+                        val expectedLayers = layerMetadata.keys.count { it.first == frameIndex }
+                        if (rebuiltLayers[frameIndex].size != expectedLayers) throw IllegalArgumentException("Faltan capas en el fotograma ${frameIndex + 1}")
+                    }
+                }
                 if (useLayerData) loaded.forEach { if (!it.isRecycled) it.recycle() }
                 runOnUiThread {
                     if (useLayerData || loaded.isNotEmpty()) {
@@ -1428,7 +1437,7 @@ class MainActivity : Activity() {
             java.io.FileOutputStream(temporary).use { output ->
                 ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                     val metadata = StringBuilder()
-                    metadata.append("PIXANI3\nFPS=$savedFps\nWIDTH=480\nHEIGHT=480\n")
+                    metadata.append("PIXANI3\nFPS=$savedFps\nWIDTH=480\nHEIGHT=480\nFRAME_COUNT=${layers.size}\n")
                     metadata.append("DURATIONS=${durations.joinToString(",")}\n")
                     metadata.append("ONION=${if (onion) 1 else 0}\nONION_PREV=$onionPreviousAlpha\nONION_NEXT=$onionNextAlpha\nLAYERS=1\n")
                     layers.forEachIndexed { frameIndex, frameLayersSnapshot ->
@@ -1471,6 +1480,7 @@ class MainActivity : Activity() {
             val restoredDurations = mutableListOf<Int>()
             var restoredFps = fps
             var containsLayers = false
+            var expectedFrameCount = 0
             java.io.FileInputStream(file).use { input ->
                 ZipInputStream(input).use { zip ->
                     while (true) {
@@ -1485,6 +1495,7 @@ class MainActivity : Activity() {
                                 onionPreviousAlpha = Regex("ONION_PREV=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 255) ?: onionPreviousAlpha
                                 onionNextAlpha = Regex("ONION_NEXT=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 255) ?: onionNextAlpha
                                 containsLayers = Regex("LAYERS=1").containsMatchIn(metadata)
+                                expectedFrameCount = Regex("FRAME_COUNT=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 120) ?: 0
                                 metadata.lineSequence().filter { it.startsWith("ACTIVE=") }.forEach { line ->
                                     val parts = line.removePrefix("ACTIVE=").split(",")
                                     if (parts.size == 2) {
@@ -1531,6 +1542,13 @@ class MainActivity : Activity() {
                         layers += PixLayer(meta?.first ?: "Capa ${layerIndex + 1}", bitmap, meta?.second ?: true, meta?.third ?: 255)
                     }
                     if (layers.isNotEmpty()) rebuiltLayers += layers
+                }
+            }
+            if (containsLayers && expectedFrameCount > 0) {
+                if (rebuiltLayers.size != expectedFrameCount) throw IllegalArgumentException("El autoguardado tiene capas incompletas")
+                for (frameIndex in 0 until expectedFrameCount) {
+                    val expectedLayers = layerMetadata.keys.count { it.first == frameIndex }
+                    if (rebuiltLayers[frameIndex].size != expectedLayers) throw IllegalArgumentException("Faltan capas en el autoguardado")
                 }
             }
             if (rebuiltLayers.isNotEmpty() || restored.isNotEmpty()) {
