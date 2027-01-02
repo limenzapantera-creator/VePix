@@ -448,6 +448,8 @@ class MainActivity : Activity() {
         private var startX = 0f
         private var startY = 0f
         private var drawing = false
+        private var previousFocusX = 0f
+        private var previousFocusY = 0f
         private val checker = Paint()
         private val canvasPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val scaleDetector = ScaleGestureDetector(this@MainActivity, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -506,7 +508,23 @@ class MainActivity : Activity() {
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
             scaleDetector.onTouchEvent(event)
-            if (event.pointerCount > 1) return true
+            if (event.pointerCount > 1) {
+                val focusX = (event.getX(0) + event.getX(1)) / 2f
+                val focusY = (event.getY(0) + event.getY(1)) / 2f
+                if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+                    previousFocusX = focusX
+                    previousFocusY = focusY
+                } else if (event.actionMasked == MotionEvent.ACTION_MOVE) {
+                    panX += focusX - previousFocusX
+                    panY += focusY - previousFocusY
+                    previousFocusX = focusX
+                    previousFocusY = focusY
+                    invalidate()
+                }
+                drawing = false
+                return true
+            }
+            if (event.actionMasked == MotionEvent.ACTION_POINTER_UP) return true
             val side = min(width, height).toFloat() - dp(12)
             val left = (width - side) / 2f
             val top = (height - side) / 2f
