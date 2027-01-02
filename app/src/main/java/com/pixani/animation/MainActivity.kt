@@ -744,20 +744,34 @@ class MainActivity : Activity() {
     private fun autosaveFile() = java.io.File(filesDir, "pixani_autosave.pixani")
 
     private fun saveAutosave() {
+        if (frames.isEmpty()) return
+        val snapshot = try { snapshotFrames() } catch (_: Exception) { return }
+        val copies = snapshot.first
+        val durations = snapshot.second
+        val savedFps = fps
         try {
-            java.io.FileOutputStream(autosaveFile()).use { output ->
+            val target = autosaveFile()
+            val temporary = java.io.File(filesDir, "pixani_autosave.tmp")
+            java.io.FileOutputStream(temporary).use { output ->
                 ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                     zip.putNextEntry(ZipEntry("project.txt"))
-                    zip.write("PIXANI2\nFPS=${fps}\nWIDTH=${frames[0].width}\nHEIGHT=${frames[0].height}\nDURATIONS=${frameDurations.joinToString(",")}\n".toByteArray())
+                    zip.write("PIXANI2\nFPS=$savedFps\nWIDTH=${copies[0].width}\nHEIGHT=${copies[0].height}\nDURATIONS=${durations.joinToString(",")}\n".toByteArray())
                     zip.closeEntry()
-                    frames.forEachIndexed { index, bitmap ->
+                    copies.forEachIndexed { index, bitmap ->
                         zip.putNextEntry(ZipEntry("frames/${index.toString().padStart(5, '0')}.png"))
                         bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)
                         zip.closeEntry()
                     }
                 }
             }
-        } catch (_: Exception) { }
+            if (!temporary.renameTo(target)) {
+                temporary.copyTo(target, overwrite = true)
+                temporary.delete()
+            }
+        } catch (_: Exception) {
+        } finally {
+            copies.forEach { if (!it.isRecycled) it.recycle() }
+        }
     }
 
     private fun restoreAutosave() {
