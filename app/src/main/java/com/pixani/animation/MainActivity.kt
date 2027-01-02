@@ -25,7 +25,6 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import java.util.zip.ZipInputStream
 import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.min
 
@@ -232,7 +231,7 @@ class MainActivity : Activity() {
         val runtime = Runtime.getRuntime()
         val available = (runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()).coerceAtLeast(0L)
         if (bytesNeeded > (available * 0.55).toLong()) {
-            Toast.makeText(this, "El nuevo lienzo necesita aproximadamente \${bytesNeeded / (1024 * 1024)} MiB. Reduce el tamaño o las capas.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "El nuevo lienzo necesita aproximadamente ${bytesNeeded / (1024 * 1024)} MiB. Reduce el tamaño o las capas.", Toast.LENGTH_LONG).show()
             return
         }
         val replacements = mutableListOf<Pair<PixLayer, Bitmap>>()
@@ -272,7 +271,7 @@ class MainActivity : Activity() {
         panX = 0f
         panY = 0f
         refresh()
-        Toast.makeText(this, "Lienzo cambiado a \${newWidth} × \${newHeight}", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Lienzo cambiado a ${newWidth} × ${newHeight}", Toast.LENGTH_LONG).show()
     }
 
     private fun showLayerManager() {
@@ -1505,7 +1504,7 @@ class MainActivity : Activity() {
         }
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
         // PixAni's drawing tools, hit testing and imports use a consistent 480×480 canvas.
-        // Normalize older or externally-created project frames before putting them in the timeline.
+        // Normalize legacy or externally-created project frames to the saved canvas dimensions.
         if (decoded.width == targetWidth && decoded.height == targetHeight) return decoded
         return try {
             val normalized = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
