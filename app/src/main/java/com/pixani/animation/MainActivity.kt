@@ -711,8 +711,10 @@ class MainActivity : Activity() {
     }
 
     private fun moveFrame(delta: Int) {
-        if (current + delta in frames.indices) finishSelectionForFrameChange()
-        current = (current + delta).coerceIn(0, frames.lastIndex)
+        val target = current + delta
+        if (target !in frames.indices) return
+        finishSelectionForFrameChange()
+        current = target
         clearHistory()
         refresh()
     }
