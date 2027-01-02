@@ -161,9 +161,9 @@ class MainActivity : Activity() {
         ensureLayerState()
         val labels = frameLayers[current].mapIndexed { index, layer ->
             (if (index == activeLayerIndices[current]) "● " else "") + layer.name +
-                (if (layer.visible) " · visible" else " · oculta") + " · \${layer.opacity * 100 / 255}%"
+                (if (layer.visible) " · visible" else " · oculta") + " · ${layer.opacity * 100 / 255}%"
         }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Capas · cuadro \${current + 1}")
+        AlertDialog.Builder(this).setTitle("Capas · cuadro ${current + 1}")
             .setItems(labels) { _, which ->
                 activeLayerIndices[current] = which
                 frames[current] = frameLayers[current][which].bitmap
@@ -196,7 +196,7 @@ class MainActivity : Activity() {
         val layers = frameLayers[current]
         if (layers.size >= 12) { Toast.makeText(this, "Máximo 12 capas por fotograma", Toast.LENGTH_SHORT).show(); return }
         val bitmap = Bitmap.createBitmap(frames[current].width, frames[current].height, Bitmap.Config.ARGB_8888)
-        layers.add(activeLayerIndices[current] + 1, PixLayer("Capa \${layers.size + 1}", bitmap))
+        layers.add(activeLayerIndices[current] + 1, PixLayer("Capa ${layers.size + 1}", bitmap))
         activeLayerIndices[current]++
         frames[current] = bitmap
         clearHistory()
@@ -237,7 +237,7 @@ class MainActivity : Activity() {
     private fun editLayerOpacity() {
         val layer = activeLayer()
         val seek = SeekBar(this).apply { max = 255; progress = layer.opacity }
-        AlertDialog.Builder(this).setTitle("Opacidad de \${layer.name}").setView(seek)
+        AlertDialog.Builder(this).setTitle("Opacidad de ${layer.name}").setView(seek)
             .setPositiveButton("Aplicar") { _, _ -> layer.opacity = seek.progress; refresh() }
             .setNegativeButton("Cancelar", null).show()
     }
@@ -1121,7 +1121,7 @@ class MainActivity : Activity() {
 
     private fun writeProject(uri: Uri) {
         val layers = try { snapshotLayerStacks() } catch (e: Exception) {
-            Toast.makeText(this, "No se pudo preparar el proyecto: \${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "No se pudo preparar el proyecto: ${e.message}", Toast.LENGTH_LONG).show()
             return
         }
         val durations = frameDurations.toList()
@@ -1136,12 +1136,14 @@ class MainActivity : Activity() {
                     ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                         val metadata = StringBuilder()
                         metadata.append("PIXANI3\nFPS=$projectFps\nWIDTH=480\nHEIGHT=480\n")
-                        metadata.append("DURATIONS=\${durations.joinToString(",")}\n")
-                        metadata.append("ONION=\${if (savedOnion) 1 else 0}\nONION_PREV=$previousAlpha\nONION_NEXT=$nextAlpha\nLAYERS=1\n")
+                        metadata.append("DURATIONS=${durations.joinToString(",")}\n")
+                        metadata.append("ONION=${if (savedOnion) 1 else 0}\nONION_PREV=$previousAlpha\nONION_NEXT=$nextAlpha\nLAYERS=1\n")
                         layers.forEachIndexed { frameIndex, frameLayersSnapshot ->
                             frameLayersSnapshot.forEachIndexed { layerIndex, layer ->
                                 val safeName = layer.name.replace(",", " ").replace("\n", " ").replace("\r", " ").take(32)
-                                metadata.append("LAYER=$frameIndex,$layerIndex,\${if (layer.visible) 1 else 0},\${layer.opacity},$safeName\n")
+                                metadata.append("LAYER=$frameIndex,$layerIndex,${if (layer.visible) 1 else 0},${layer.opacity},$safeName\n")
+                            }
+                            metadata.append("ACTIVE=$frameIndex,${activeLayerIndices.getOrElse(frameIndex) { 0 }}\n")
                             }
                         }
                         zip.putNextEntry(ZipEntry("project.txt"))
@@ -1149,13 +1151,13 @@ class MainActivity : Activity() {
                         zip.closeEntry()
                         layers.forEachIndexed { frameIndex, frameLayersSnapshot ->
                             frameLayersSnapshot.forEachIndexed { layerIndex, layer ->
-                                zip.putNextEntry(ZipEntry("layers/\${frameIndex.toString().padStart(5, '0')}/\${layerIndex.toString().padStart(2, '0')}.png"))
+                                zip.putNextEntry(ZipEntry("layers/${frameIndex.toString().padStart(5, '0')}/${layerIndex.toString().padStart(2, '0')}.png"))
                                 if (!layer.bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)) throw IllegalStateException("No se pudo codificar una capa")
                                 zip.closeEntry()
                             }
                             val composite = composeLayers(frameLayersSnapshot, 480, 480)
                             composites += composite
-                            zip.putNextEntry(ZipEntry("frames/\${frameIndex.toString().padStart(5, '0')}.png"))
+                            zip.putNextEntry(ZipEntry("frames/${frameIndex.toString().padStart(5, '0')}.png"))
                             if (!composite.compress(Bitmap.CompressFormat.PNG, 100, zip)) throw IllegalStateException("No se pudo codificar un fotograma")
                             zip.closeEntry()
                         }
@@ -1163,7 +1165,7 @@ class MainActivity : Activity() {
                 } ?: throw IllegalStateException("No se pudo abrir el destino")
                 runOnUiThread { Toast.makeText(this, "Proyecto con capas guardado", Toast.LENGTH_LONG).show() }
             } catch (e: Exception) {
-                runOnUiThread { Toast.makeText(this, "Error guardando: \${e.message}", Toast.LENGTH_LONG).show() }
+                runOnUiThread { Toast.makeText(this, "Error guardando: ${e.message}", Toast.LENGTH_LONG).show() }
             } finally {
                 composites.forEach { if (!it.isRecycled) it.recycle() }
                 releaseLayerSnapshots(layers)
@@ -1176,6 +1178,7 @@ class MainActivity : Activity() {
             val loaded = mutableListOf<Bitmap>()
             val loadedLayerBitmaps = mutableMapOf<Int, MutableMap<Int, Bitmap>>()
             val layerMetadata = mutableMapOf<Pair<Int, Int>, Triple<String, Boolean, Int>>()
+            val savedActiveIndices = mutableMapOf<Int, Int>()
             var containsLayers = false
             var loadedFps = 12
             val loadedDurations = mutableListOf<Int>()
@@ -1194,7 +1197,23 @@ class MainActivity : Activity() {
                                     onionPreviousAlpha = Regex("ONION_PREV=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 255) ?: 45
                                     onionNextAlpha = Regex("ONION_NEXT=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 255) ?: 28
                                     containsLayers = Regex("LAYERS=1").containsMatchIn(metadata)
-                                    metadata.lineSequence().filter { it.startsWith("LAYER=") }.forEach { line ->
+                                    metadata.lineSequence().filter { it.startsWith("ACTIVE=") }.forEach { line ->
+                                        val parts = line.removePrefix("ACTIVE=").split(",")
+                                        if (parts.size == 2) {
+                                            val frameIndex = parts[0].toIntOrNull()
+                                            val layerIndex = parts[1].toIntOrNull()
+                                            if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120) savedActiveIndices[frameIndex] = layerIndex.coerceIn(0, 11)
+                                        }
+                                    }
+                                    metadata.lineSequence().filter { it.startsWith("ACTIVE=") }.forEach { line ->
+                                    val parts = line.removePrefix("ACTIVE=").split(",")
+                                    if (parts.size == 2) {
+                                        val frameIndex = parts[0].toIntOrNull()
+                                        val layerIndex = parts[1].toIntOrNull()
+                                        if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120) savedActiveIndices[frameIndex] = layerIndex.coerceIn(0, 11)
+                                    }
+                                }
+                                metadata.lineSequence().filter { it.startsWith("LAYER=") }.forEach { line ->
                                         val parts = line.removePrefix("LAYER=").split(",", limit = 5)
                                         if (parts.size == 5) {
                                             val frameIndex = parts[0].toIntOrNull()
@@ -1202,7 +1221,7 @@ class MainActivity : Activity() {
                                             val visible = parts[2] == "1"
                                             val opacity = parts[3].toIntOrNull()?.coerceIn(0, 255) ?: 255
                                             if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120 && layerIndex in 0 until 12) {
-                                                layerMetadata[frameIndex to layerIndex] = Triple(parts[4].take(32).ifBlank { "Capa \${layerIndex + 1}" }, visible, opacity)
+                                                layerMetadata[frameIndex to layerIndex] = Triple(parts[4].take(32).ifBlank { "Capa ${layerIndex + 1}" }, visible, opacity)
                                             }
                                         }
                                     }
@@ -1237,7 +1256,7 @@ class MainActivity : Activity() {
                         val layers = mutableListOf<PixLayer>()
                         map.toSortedMap().forEach { (layerIndex, bitmap) ->
                             val meta = layerMetadata[frameIndex to layerIndex]
-                            layers += PixLayer(meta?.first ?: "Capa \${layerIndex + 1}", bitmap, meta?.second ?: true, meta?.third ?: 255)
+                            layers += PixLayer(meta?.first ?: "Capa ${layerIndex + 1}", bitmap, meta?.second ?: true, meta?.third ?: 255)
                         }
                         if (layers.isNotEmpty()) rebuiltLayers += layers
                     }
@@ -1253,8 +1272,9 @@ class MainActivity : Activity() {
                         if (useLayerData) {
                             rebuiltLayers.forEach { layers ->
                                 frameLayers += layers
-                                activeLayerIndices += 0
-                                frames += layers[0].bitmap
+                                val selectedLayer = savedActiveIndices.getOrElse(activeLayerIndices.size) { 0 }.coerceIn(0, layers.lastIndex)
+                                activeLayerIndices += selectedLayer
+                                frames += layers[selectedLayer].bitmap
                             }
                         } else {
                             loaded.forEach { bitmap ->
@@ -1269,7 +1289,7 @@ class MainActivity : Activity() {
                         fps = loadedFps.coerceIn(1, 30)
                         current = 0
                         refresh()
-                        Toast.makeText(this, "Proyecto abierto: \${frames.size} cuadros · capas conservadas", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Proyecto abierto: ${frames.size} cuadros · capas conservadas", Toast.LENGTH_LONG).show()
                     } else Toast.makeText(this, "Archivo PixAni no válido", Toast.LENGTH_LONG).show()
                 }
             } catch (e: OutOfMemoryError) {
@@ -1281,7 +1301,7 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 loaded.forEach { if (!it.isRecycled) it.recycle() }
                 loadedLayerBitmaps.values.flatMap { it.values }.forEach { if (!it.isRecycled) it.recycle() }
-                runOnUiThread { Toast.makeText(this, "No se pudo abrir: \${e.message}", Toast.LENGTH_LONG).show() }
+                runOnUiThread { Toast.makeText(this, "No se pudo abrir: ${e.message}", Toast.LENGTH_LONG).show() }
             }
         }.start()
     }
@@ -1350,12 +1370,14 @@ class MainActivity : Activity() {
                 ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                     val metadata = StringBuilder()
                     metadata.append("PIXANI3\nFPS=$savedFps\nWIDTH=480\nHEIGHT=480\n")
-                    metadata.append("DURATIONS=\${durations.joinToString(",")}\n")
-                    metadata.append("ONION=\${if (onion) 1 else 0}\nONION_PREV=$onionPreviousAlpha\nONION_NEXT=$onionNextAlpha\nLAYERS=1\n")
+                    metadata.append("DURATIONS=${durations.joinToString(",")}\n")
+                    metadata.append("ONION=${if (onion) 1 else 0}\nONION_PREV=$onionPreviousAlpha\nONION_NEXT=$onionNextAlpha\nLAYERS=1\n")
                     layers.forEachIndexed { frameIndex, frameLayersSnapshot ->
                         frameLayersSnapshot.forEachIndexed { layerIndex, layer ->
                             val safeName = layer.name.replace(",", " ").replace("\n", " ").replace("\r", " ").take(32)
-                            metadata.append("LAYER=$frameIndex,$layerIndex,\${if (layer.visible) 1 else 0},\${layer.opacity},$safeName\n")
+                            metadata.append("LAYER=$frameIndex,$layerIndex,${if (layer.visible) 1 else 0},${layer.opacity},$safeName\n")
+                        }
+                        metadata.append("ACTIVE=$frameIndex,${activeLayerIndices.getOrElse(frameIndex) { 0 }}\n")
                         }
                     }
                     zip.putNextEntry(ZipEntry("project.txt"))
@@ -1363,7 +1385,7 @@ class MainActivity : Activity() {
                     zip.closeEntry()
                     layers.forEachIndexed { frameIndex, frameLayersSnapshot ->
                         frameLayersSnapshot.forEachIndexed { layerIndex, layer ->
-                            zip.putNextEntry(ZipEntry("layers/\${frameIndex.toString().padStart(5, '0')}/\${layerIndex.toString().padStart(2, '0')}.png"))
+                            zip.putNextEntry(ZipEntry("layers/${frameIndex.toString().padStart(5, '0')}/${layerIndex.toString().padStart(2, '0')}.png"))
                             if (!layer.bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)) throw IllegalStateException("No se pudo guardar una capa")
                             zip.closeEntry()
                         }
@@ -1386,6 +1408,7 @@ class MainActivity : Activity() {
         val restored = mutableListOf<Bitmap>()
         val restoredLayerBitmaps = mutableMapOf<Int, MutableMap<Int, Bitmap>>()
         val layerMetadata = mutableMapOf<Pair<Int, Int>, Triple<String, Boolean, Int>>()
+        val savedActiveIndices = mutableMapOf<Int, Int>()
         try {
             val restoredDurations = mutableListOf<Int>()
             var restoredFps = fps
@@ -1410,7 +1433,7 @@ class MainActivity : Activity() {
                                         val frameIndex = parts[0].toIntOrNull()
                                         val layerIndex = parts[1].toIntOrNull()
                                         if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120 && layerIndex in 0 until 12) {
-                                            layerMetadata[frameIndex to layerIndex] = Triple(parts[4].take(32).ifBlank { "Capa \${layerIndex + 1}" }, parts[2] == "1", parts[3].toIntOrNull()?.coerceIn(0, 255) ?: 255)
+                                            layerMetadata[frameIndex to layerIndex] = Triple(parts[4].take(32).ifBlank { "Capa ${layerIndex + 1}" }, parts[2] == "1", parts[3].toIntOrNull()?.coerceIn(0, 255) ?: 255)
                                         }
                                     }
                                 }
@@ -1439,7 +1462,7 @@ class MainActivity : Activity() {
                     val layers = mutableListOf<PixLayer>()
                     restoredLayerBitmaps[frameIndex]?.toSortedMap()?.forEach { (layerIndex, bitmap) ->
                         val meta = layerMetadata[frameIndex to layerIndex]
-                        layers += PixLayer(meta?.first ?: "Capa \${layerIndex + 1}", bitmap, meta?.second ?: true, meta?.third ?: 255)
+                        layers += PixLayer(meta?.first ?: "Capa ${layerIndex + 1}", bitmap, meta?.second ?: true, meta?.third ?: 255)
                     }
                     if (layers.isNotEmpty()) rebuiltLayers += layers
                 }
@@ -1453,8 +1476,9 @@ class MainActivity : Activity() {
                 if (rebuiltLayers.isNotEmpty()) {
                     rebuiltLayers.forEach { layers ->
                         frameLayers += layers
-                        activeLayerIndices += 0
-                        frames += layers[0].bitmap
+                        val selectedLayer = savedActiveIndices.getOrElse(activeLayerIndices.size) { 0 }.coerceIn(0, layers.lastIndex)
+                        activeLayerIndices += selectedLayer
+                        frames += layers[selectedLayer].bitmap
                     }
                 } else {
                     restored.forEach { bitmap ->
