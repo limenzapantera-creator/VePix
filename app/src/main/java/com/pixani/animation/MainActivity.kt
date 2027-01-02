@@ -270,10 +270,10 @@ class MainActivity : Activity() {
                 contentResolver.openOutputStream(uri)?.use { output ->
                     ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                         zip.putNextEntry(ZipEntry("project.txt"))
-                        zip.write("PIXANI1\\nFPS=\${fps}\\nWIDTH=\${frames[0].width}\\nHEIGHT=\${frames[0].height}\\n".toByteArray())
+                        zip.write("PIXANI1\\nFPS=${fps}\\nWIDTH=${frames[0].width}\\nHEIGHT=${frames[0].height}\\n".toByteArray())
                         zip.closeEntry()
                         frames.forEachIndexed { index, bitmap ->
-                            zip.putNextEntry(ZipEntry("frames/\${index.toString().padStart(5, '0')}.png"))
+                            zip.putNextEntry(ZipEntry("frames/${index.toString().padStart(5, '0')}.png"))
                             bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)
                             zip.closeEntry()
                         }
@@ -297,7 +297,7 @@ class MainActivity : Activity() {
                             val entry = zip.nextEntry ?: break
                             if (entry.name == "project.txt") {
                                 val text = zip.readBytes().toString(Charsets.UTF_8)
-                                loadedFps = Regex("FPS=(\\\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 12
+                                loadedFps = Regex("FPS=(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 12
                             } else if (entry.name.startsWith("frames/") && entry.name.endsWith(".png")) {
                                 val bytes = ByteArrayOutputStream()
                                 zip.copyTo(bytes)
