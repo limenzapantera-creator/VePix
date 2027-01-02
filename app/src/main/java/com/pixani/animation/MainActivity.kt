@@ -1012,6 +1012,19 @@ class MainActivity : Activity() {
             }
             canvasPaint.alpha = 255
             canvas.drawBitmap(frames[current], null, dest, canvasPaint)
+            if (movingSelection) {
+                val bitmap = selectionBitmap
+                val selected = selectionRect
+                if (bitmap != null && selected != null) {
+                    val selectedDest = RectF(
+                        dest.left + selected.left * dest.width() / frames[current].width,
+                        dest.top + selected.top * dest.height() / frames[current].height,
+                        dest.left + selected.right * dest.width() / frames[current].width,
+                        dest.top + selected.bottom * dest.height() / frames[current].height
+                    )
+                    canvas.drawBitmap(bitmap, null, selectedDest, canvasPaint)
+                }
+            }
             if (showGrid) {
                 val gp = Paint().apply { color = 0x55777777; strokeWidth = 1f }
                 for (i in 1 until 16) {
@@ -1145,6 +1158,12 @@ class MainActivity : Activity() {
                                 if (rect.bottom > maxY) rect.offset(0, maxY - rect.bottom)
                             }
                             lastX = x; lastY = y
+                        } else {
+                            val l = min(startX, x).toInt().coerceIn(0, frames[current].width - 1)
+                            val t = min(startY, y).toInt().coerceIn(0, frames[current].height - 1)
+                            val r = max(startX, x).toInt().coerceIn(l + 1, frames[current].width)
+                            val b = max(startY, y).toInt().coerceIn(t + 1, frames[current].height)
+                            selectionRect = Rect(l, t, r, b)
                         }
                     } else if (toolMode == 0) {
                         val c = Canvas(frames[current])
