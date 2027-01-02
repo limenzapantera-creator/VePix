@@ -547,8 +547,9 @@ class MainActivity : Activity() {
                         } else if (entry.name == "project.txt") {
                             val bytes = ByteArrayOutputStream()
                             zip.copyTo(bytes)
-                            fps = Regex("FPS=(\\d+)").find(bytes.toString(Charsets.UTF_8.name()))?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 30) ?: fps
-                            val durationLine = Regex("DURATIONS=([0-9,]+)").find(bytes.toString(Charsets.UTF_8.name()))?.groupValues?.get(1)
+                            val metadata = bytes.toString(Charsets.UTF_8.name())
+                            fps = Regex("FPS=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 30) ?: fps
+                            val durationLine = Regex("DURATIONS=([0-9,]+)").find(metadata)?.groupValues?.get(1)
                             if (durationLine != null) restoredDurations.addAll(durationLine.split(",").mapNotNull { it.toIntOrNull()?.coerceIn(16, 10000) })
                         }
                         zip.closeEntry()
@@ -556,15 +557,12 @@ class MainActivity : Activity() {
                 }
             }
             if (restored.isNotEmpty()) {
-                frames.forEach { it.recycle() }
+                frames.forEach { if (!it.isRecycled) it.recycle() }
                 frames.clear()
                 frames.addAll(restored)
                 frameDurations.clear()
-                if (frameDurations.size != restored.size) {
-                    val saved = frameDurations.toList()
-                    frameDurations.clear()
-                    frameDurations.addAll(restored.indices.map { saved.getOrNull(it) ?: (1000 / fps) })
-                }
+                frameDurations.addAll(restored.indices.map { restoredDurations.getOrNull(it) ?: (1000 / fps).coerceIn(16, 10000) })
+                clearHistory()
                 current = 0
                 refresh()
                 Toast.makeText(this, "Proyecto recuperado automáticamente", Toast.LENGTH_LONG).show()
@@ -714,7 +712,7 @@ class MainActivity : Activity() {
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     if (event.x < canvasLeft || event.x > canvasLeft + scaledSide || event.y < canvasTop || event.y > canvasTop + scaledSide) return false
-                    pushUndoSnapshot()
+                    if (toolMode != 6 && toolMode != 5) pushUndoSnapshot()
                     lastX = x; lastY = y; startX = x; startY = y; lastTouchX = event.x; lastTouchY = event.y; drawing = true
                     if (toolMode == 6) return true
                     if (toolMode == 5) {
