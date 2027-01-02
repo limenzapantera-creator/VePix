@@ -321,6 +321,7 @@ class MainActivity : Activity() {
     }
 
     private fun addLayer() {
+        finishSelectionForFrameChange()
         ensureLayerState()
         val layers = frameLayers[current]
         if (layers.size >= 12) { Toast.makeText(this, "Máximo 12 capas por fotograma", Toast.LENGTH_SHORT).show(); return }
@@ -342,6 +343,7 @@ class MainActivity : Activity() {
     }
 
     private fun duplicateLayer() {
+        finishSelectionForFrameChange()
         val layers = frameLayers[current]
         if (layers.size >= 12) { Toast.makeText(this, "Máximo 12 capas por fotograma", Toast.LENGTH_SHORT).show(); return }
         val source = activeLayer()
@@ -385,6 +387,7 @@ class MainActivity : Activity() {
     }
 
     private fun reorderLayer(delta: Int) {
+        finishSelectionForFrameChange()
         val layers = frameLayers[current]
         val from = activeLayerIndices[current]
         val to = from + delta
@@ -397,6 +400,7 @@ class MainActivity : Activity() {
     }
 
     private fun mergeLayerDown() {
+        finishSelectionForFrameChange()
         val layers = frameLayers[current]
         val index = activeLayerIndices[current]
         if (index <= 0) {
@@ -423,6 +427,7 @@ class MainActivity : Activity() {
     }
 
     private fun deleteLayer() {
+        finishSelectionForFrameChange()
         val layers = frameLayers[current]
         if (layers.size <= 1) { Toast.makeText(this, "Cada fotograma necesita al menos una capa", Toast.LENGTH_SHORT).show(); return }
         val removed = layers.removeAt(activeLayerIndices[current])
