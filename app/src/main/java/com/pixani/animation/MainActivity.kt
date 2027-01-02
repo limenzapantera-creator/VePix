@@ -315,16 +315,40 @@ class MainActivity : Activity() {
             val outW = if (swap) bounds.height() else bounds.width()
             val outH = if (swap) bounds.width() else bounds.height()
             val transformed = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-            val matrix = Matrix()
+            val transformPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val transformCanvas = Canvas(transformed)
             when (which) {
-                0 -> { matrix.setScale(-1f, 1f); matrix.postTranslate(outW.toFloat(), 0f) }
-                1 -> { matrix.setScale(1f, -1f); matrix.postTranslate(0f, outH.toFloat()) }
-                2 -> matrix.setRotate(90f, bounds.width() / 2f, bounds.height() / 2f)
-                3 -> matrix.setRotate(180f, bounds.width() / 2f, bounds.height() / 2f)
-                4 -> matrix.setScale(0.75f, 0.75f, outW / 2f, outH / 2f)
-                else -> matrix.setScale(1.25f, 1.25f, outW / 2f, outH / 2f)
+                0 -> {
+                    transformCanvas.translate(outW.toFloat(), 0f)
+                    transformCanvas.scale(-1f, 1f)
+                    transformCanvas.drawBitmap(source, 0f, 0f, transformPaint)
+                }
+                1 -> {
+                    transformCanvas.translate(0f, outH.toFloat())
+                    transformCanvas.scale(1f, -1f)
+                    transformCanvas.drawBitmap(source, 0f, 0f, transformPaint)
+                }
+                2 -> {
+                    transformCanvas.translate(outW / 2f, outH / 2f)
+                    transformCanvas.rotate(90f)
+                    transformCanvas.drawBitmap(source, -source.width / 2f, -source.height / 2f, transformPaint)
+                }
+                3 -> {
+                    transformCanvas.translate(outW / 2f, outH / 2f)
+                    transformCanvas.rotate(180f)
+                    transformCanvas.drawBitmap(source, -source.width / 2f, -source.height / 2f, transformPaint)
+                }
+                4 -> {
+                    transformCanvas.translate(outW / 2f, outH / 2f)
+                    transformCanvas.scale(0.75f, 0.75f)
+                    transformCanvas.drawBitmap(source, -source.width / 2f, -source.height / 2f, transformPaint)
+                }
+                else -> {
+                    transformCanvas.translate(outW / 2f, outH / 2f)
+                    transformCanvas.scale(1.25f, 1.25f)
+                    transformCanvas.drawBitmap(source, -source.width / 2f, -source.height / 2f, transformPaint)
+                }
             }
-            Canvas(transformed).drawBitmap(source, matrix, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
             source.recycle()
             val cx = (bounds.left + bounds.right) / 2f
             val cy = (bounds.top + bounds.bottom) / 2f
