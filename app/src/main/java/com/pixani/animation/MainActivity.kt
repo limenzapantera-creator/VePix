@@ -25,6 +25,7 @@ import kotlin.math.min
 
 class MainActivity : Activity() {
     private val frames = mutableListOf<Bitmap>()
+    private val frameDurations = mutableListOf<Int>() // milliseconds per frame
     private val undo = ArrayDeque<Bitmap>()
     private val redo = ArrayDeque<Bitmap>()
     private var toolMode = 0
@@ -50,7 +51,7 @@ class MainActivity : Activity() {
             if (!playing || frames.isEmpty()) return
             current = (current + 1) % frames.size
             refresh()
-            handler.postDelayed(this, (1000L / fps).coerceAtLeast(1L))
+            handler.postDelayed(this, frameDurations.getOrElse(current) { 1000 / fps }.toLong().coerceIn(16L, 10000L))
         }
     }
 
@@ -59,6 +60,7 @@ class MainActivity : Activity() {
         window.statusBarColor = Color.rgb(13, 13, 18)
         window.navigationBarColor = Color.rgb(13, 13, 18)
         frames += Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
+        frameDurations += 1000 / fps
         buildUi()
         refresh()
         restoreAutosave()
@@ -134,6 +136,7 @@ class MainActivity : Activity() {
         controls.addView(button(if (playing) "Pausa" else "Reproducir") { togglePlayback() })
         controls.addView(button("▶") { moveFrame(1) })
         controls.addView(button("Rehacer") { redoStroke() })
+        controls.addView(button("Duración") { editFrameDuration() })
         controls.addView(button("FPS −") { fps = (fps - 1).coerceAtLeast(1); refresh() })
         fpsLabel = TextView(this).apply { setTextColor(Color.LTGRAY); textSize = 12f; gravity = Gravity.CENTER }
         controls.addView(fpsLabel, LinearLayout.LayoutParams(dp(45), dp(44)))
@@ -183,6 +186,7 @@ class MainActivity : Activity() {
 
     private fun addFrame() {
         frames.add(current + 1, Bitmap.createBitmap(frames[current].width, frames[current].height, Bitmap.Config.ARGB_8888))
+        frameDurations.add(current + 1, frameDurations.getOrElse(current) { 1000 / fps })
         redo.clear()
         current++
         undo.clear(); refresh()
@@ -190,19 +194,51 @@ class MainActivity : Activity() {
 
     private fun duplicateFrame() {
         val copy = frames[current].copy(Bitmap.Config.ARGB_8888, true)
-        frames.add(current + 1, copy); current++; redo.clear()
+        frames.add(current + 1, copy); frameDurations.add(current + 1, frameDurations.getOrElse(current) { 1000 / fps }); current++; redo.clear()
         undo.clear(); refresh()
     }
 
     private fun deleteFrame() {
         if (frames.size <= 1) { frames[0].eraseColor(Color.TRANSPARENT); undo.clear(); redo.clear() }
-        else { frames.removeAt(current).recycle(); current = current.coerceAtMost(frames.lastIndex) }
+        else { frames.removeAt(current).recycle(); frameDurations.removeAt(current); current = current.coerceAtMost(frames.lastIndex) }
         clearHistory(); refresh()
     }
 
     private fun moveFrame(delta: Int) {
         current = (current + delta).coerceIn(0, frames.lastIndex)
         undo.clear(); refresh()
+    }
+
+    private fun editFrameDuration() {
+        val currentDuration = frameDurations.getOrElse(current) { 1000 / fps }
+        val seek = SeekBar(this).apply {
+            max = 9984
+            progress = (currentDuration - 16).coerceIn(0, 9984)
+        }
+        val value = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            text = "Duración: ${currentDuration} ms"
+        }
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                value.text = "Duración: ${progress + 16} ms"
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) {}
+            override fun onStopTrackingTouch(bar: SeekBar?) {}
+        })
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(value)
+            addView(seek)
+        }
+        AlertDialog.Builder(this).setTitle("Duración del fotograma")
+            .setView(panel)
+            .setPositiveButton("Aplicar") { _, _ ->
+                frameDurations[current] = seek.progress + 16
+                refresh()
+            }.setNegativeButton("Cancelar", null).show()
     }
 
     private fun togglePlayback() {
@@ -366,6 +402,8 @@ class MainActivity : Activity() {
                     frames.forEach { it.recycle() }
                     frames.clear()
                     frames.addAll(extracted)
+                    frameDurations.clear()
+                    repeat(frames.size) { frameDurations += 1000 / fps }
                     current = 0; undo.clear(); refresh()
                     Toast.makeText(this, "${frames.size} fotogramas importados", Toast.LENGTH_LONG).show()
                 } else Toast.makeText(this, "El vídeo no contiene fotogramas legibles", Toast.LENGTH_LONG).show()
@@ -397,7 +435,7 @@ class MainActivity : Activity() {
                 contentResolver.openOutputStream(uri)?.use { output ->
                     ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                         zip.putNextEntry(ZipEntry("project.txt"))
-                        zip.write("PIXANI1\nFPS=${fps}\nWIDTH=${frames[0].width}\nHEIGHT=${frames[0].height}\n".toByteArray())
+                        zip.write("PIXANI2\nFPS=${fps}\nWIDTH=${frames[0].width}\nHEIGHT=${frames[0].height}\nDURATIONS=${frameDurations.joinToString(",")}\n".toByteArray())
                         zip.closeEntry()
                         frames.forEachIndexed { index, bitmap ->
                             zip.putNextEntry(ZipEntry("frames/${index.toString().padStart(5, '0')}.png"))
@@ -417,6 +455,7 @@ class MainActivity : Activity() {
         Thread {
             val loaded = mutableListOf<Bitmap>()
             var loadedFps = 12
+            var loadedDurations = emptyList<Int>()
             try {
                 contentResolver.openInputStream(uri)?.use { input ->
                     ZipInputStream(input).use { zip ->
@@ -444,6 +483,8 @@ class MainActivity : Activity() {
                         frames.forEach { it.recycle() }
                         frames.clear()
                         frames.addAll(loaded)
+                        frameDurations.clear()
+                        frameDurations.addAll(loaded.indices.map { loadedDurations.getOrNull(it) ?: (1000 / loadedFps.coerceIn(1, 30)) })
                         fps = loadedFps.coerceIn(1, 30)
                         current = 0
                         undo.clear()
@@ -506,6 +547,8 @@ class MainActivity : Activity() {
                 frames.forEach { it.recycle() }
                 frames.clear()
                 frames.addAll(restored)
+                frameDurations.clear()
+                frameDurations.addAll(restored.indices.map { 1000 / fps })
                 current = 0
                 refresh()
                 Toast.makeText(this, "Proyecto recuperado automáticamente", Toast.LENGTH_LONG).show()
