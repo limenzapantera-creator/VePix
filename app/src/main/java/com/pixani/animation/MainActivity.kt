@@ -402,6 +402,7 @@ class MainActivity : Activity() {
                     frames.forEach { it.recycle() }
                     frames.clear()
                     frames.addAll(extracted)
+                    clearHistory()
                     frameDurations.clear()
                     repeat(frames.size) { frameDurations += 1000 / fps }
                     current = 0; undo.clear(); refresh()
@@ -455,7 +456,7 @@ class MainActivity : Activity() {
         Thread {
             val loaded = mutableListOf<Bitmap>()
             var loadedFps = 12
-            var loadedDurations = emptyList<Int>()
+            val loadedDurations = mutableListOf<Int>()
             try {
                 contentResolver.openInputStream(uri)?.use { input ->
                     ZipInputStream(input).use { zip ->
@@ -466,7 +467,8 @@ class MainActivity : Activity() {
                                 zip.copyTo(bytes)
                                 val text = bytes.toString(Charsets.UTF_8.name())
                                 loadedFps = Regex("FPS=(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 12
-                                loadedDurations = Regex("DURATIONS=([0-9,]+)").find(text)?.groupValues?.get(1)?.split(",")?.mapNotNull { it.toIntOrNull()?.coerceIn(16, 10000) } ?: emptyList()
+                                loadedDurations.clear()
+                                loadedDurations.addAll(Regex("DURATIONS=([0-9,]+)").find(text)?.groupValues?.get(1)?.split(",")?.mapNotNull { it.toIntOrNull()?.coerceIn(16, 10000) } ?: emptyList())
                             } else if (entry.name.startsWith("frames/") && entry.name.endsWith(".png")) {
                                 val bytes = ByteArrayOutputStream()
                                 zip.copyTo(bytes)
@@ -484,6 +486,7 @@ class MainActivity : Activity() {
                         frames.forEach { it.recycle() }
                         frames.clear()
                         frames.addAll(loaded)
+                        clearHistory()
                         frameDurations.clear()
                         frameDurations.addAll(loaded.indices.map { loadedDurations.getOrNull(it) ?: (1000 / loadedFps.coerceIn(1, 30)) })
                         fps = loadedFps.coerceIn(1, 30)
@@ -524,6 +527,7 @@ class MainActivity : Activity() {
         if (!file.exists()) return
         try {
             val restored = mutableListOf<Bitmap>()
+            val restoredDurations = mutableListOf<Int>()
             java.io.FileInputStream(file).use { input ->
                 ZipInputStream(input).use { zip ->
                     while (true) {
@@ -540,7 +544,7 @@ class MainActivity : Activity() {
                             zip.copyTo(bytes)
                             fps = Regex("FPS=(\\d+)").find(bytes.toString(Charsets.UTF_8.name()))?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 30) ?: fps
                             val durationLine = Regex("DURATIONS=([0-9,]+)").find(bytes.toString(Charsets.UTF_8.name()))?.groupValues?.get(1)
-                            if (durationLine != null) frameDurations.addAll(durationLine.split(",").mapNotNull { it.toIntOrNull()?.coerceIn(16, 10000) })
+                            if (durationLine != null) restoredDurations.addAll(durationLine.split(",").mapNotNull { it.toIntOrNull()?.coerceIn(16, 10000) })
                         }
                         zip.closeEntry()
                     }
