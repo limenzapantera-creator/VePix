@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     private var onion = true
     private var showRuler = true
     private var showGrid = false
+    private var symmetry = false
     private var eraser = false
     private var zoom = 1f
     private var panX = 0f
@@ -108,6 +109,8 @@ class MainActivity : Activity() {
         tools.addView(button("Cuentagotas") { eraser = false; toolMode = 5 })
         tools.addView(button("Regla") { showRuler = !showRuler; refresh() })
         tools.addView(button("Cuadrícula") { showGrid = !showGrid; refresh() })
+        tools.addView(button(if (symmetry) "Simetría ✓" else "Simetría") { symmetry = !symmetry; refresh() })
+        tools.addView(button("Limpiar") { clearCurrentFrame() })
         tools.addView(button("Color") { showColorDialog() })
         tools.addView(button("Transformar") { showTransformDialog() })
         tools.addView(button("Mover vista") { toolMode = 6; eraser = false })
@@ -212,6 +215,18 @@ class MainActivity : Activity() {
     private fun moveFrame(delta: Int) {
         current = (current + delta).coerceIn(0, frames.lastIndex)
         undo.clear(); refresh()
+    }
+
+    private fun clearCurrentFrame() {
+        AlertDialog.Builder(this)
+            .setTitle("Limpiar fotograma")
+            .setMessage("Se borrará el contenido del cuadro actual. Puedes deshacer la acción.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Limpiar") { _, _ ->
+                pushUndoSnapshot()
+                frames[current].eraseColor(Color.TRANSPARENT)
+                refresh()
+            }.show()
     }
 
     private fun editFrameDuration() {
@@ -733,7 +748,9 @@ class MainActivity : Activity() {
                         paint.color = if (eraser) Color.TRANSPARENT else brushColor
                         paint.xfermode = if (eraser) PorterDuffXfermode(PorterDuff.Mode.CLEAR) else null
                         paint.strokeWidth = brushWidth
-                        Canvas(frames[current]).drawPoint(x, y, paint)
+                        val target = Canvas(frames[current])
+                        target.drawPoint(x, y, paint)
+                        if (symmetry) target.drawPoint(frames[current].width - x, y, paint)
                     }
                     return true
                 }
@@ -749,6 +766,7 @@ class MainActivity : Activity() {
                         paint.xfermode = if (eraser) PorterDuffXfermode(PorterDuff.Mode.CLEAR) else null
                         paint.strokeWidth = brushWidth
                         c.drawLine(lastX, lastY, x, y, paint)
+                        if (symmetry) c.drawLine(frames[current].width - lastX, lastY, frames[current].width - x, y, paint)
                         lastX = x; lastY = y
                     }
                     invalidate()
@@ -759,9 +777,18 @@ class MainActivity : Activity() {
                         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = brushColor; style = Paint.Style.STROKE; strokeWidth = brushWidth }
                         val target = Canvas(frames[current])
                         when (toolMode) {
-                            1 -> target.drawLine(startX, startY, x, y, p)
-                            2 -> target.drawRect(min(startX,x), min(startY,y), max(startX,x), max(startY,y), p)
-                            3 -> target.drawOval(min(startX,x), min(startY,y), max(startX,x), max(startY,y), p)
+                            1 -> {
+                                target.drawLine(startX, startY, x, y, p)
+                                if (symmetry) target.drawLine(frames[current].width - startX, startY, frames[current].width - x, y, p)
+                            }
+                            2 -> {
+                                target.drawRect(min(startX,x), min(startY,y), max(startX,x), max(startY,y), p)
+                                if (symmetry) target.drawRect(frames[current].width - max(startX,x), min(startY,y), frames[current].width - min(startX,x), max(startY,y), p)
+                            }
+                            3 -> {
+                                target.drawOval(min(startX,x), min(startY,y), max(startX,x), max(startY,y), p)
+                                if (symmetry) target.drawOval(frames[current].width - max(startX,x), min(startY,y), frames[current].width - min(startX,x), max(startY,y), p)
+                            }
                         }
                     }
                     drawing = false; invalidate(); return true
