@@ -26,6 +26,7 @@ import kotlin.math.min
 
 class MainActivity : Activity() {
     private data class PixLayer(var name: String, val bitmap: Bitmap, var visible: Boolean = true, var opacity: Int = 255)
+    private data class LayerSnapshot(val name: String, val bitmap: Bitmap, val visible: Boolean, val opacity: Int)
     private val frames = mutableListOf<Bitmap>()
     private val frameDurations = mutableListOf<Int>() // milliseconds per frame
     private val frameLayers = mutableListOf<MutableList<PixLayer>>()
@@ -104,17 +105,56 @@ class MainActivity : Activity() {
         return frameLayers[current][activeLayerIndices[current]]
     }
 
-    private fun composeFrame(index: Int): Bitmap {
-        ensureLayerState()
-        val output = Bitmap.createBitmap(frames[index].width, frames[index].height, Bitmap.Config.ARGB_8888)
+    private fun composeLayers(layers: List<LayerSnapshot>, width: Int, height: Int): Bitmap {
+        val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
-        frameLayers[index].forEach { layer ->
+        layers.forEach { layer ->
             if (layer.visible && !layer.bitmap.isRecycled && layer.opacity > 0) {
                 val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = layer.opacity.coerceIn(0, 255) }
                 canvas.drawBitmap(layer.bitmap, 0f, 0f, paint)
             }
         }
         return output
+    }
+
+    private fun composeFrame(index: Int): Bitmap {
+        ensureLayerState()
+        val layers = frameLayers[index].map { LayerSnapshot(it.name, it.bitmap, it.visible, it.opacity) }
+        return composeLayers(layers, frames[index].width, frames[index].height)
+    }
+
+    private fun snapshotLayerStacks(): List<List<LayerSnapshot>> {
+        commitSelectionMove()
+        ensureLayerState()
+        val runtime = Runtime.getRuntime()
+        val availableHeap = (runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()).coerceAtLeast(0L)
+        val bytesPerLayer = frames.firstOrNull()?.let { it.width.toLong() * it.height.toLong() * 4L } ?: 0L
+        val layerCount = frameLayers.sumOf { it.size }
+        val estimated = bytesPerLayer * layerCount
+        if (estimated > (availableHeap * 0.35).toLong()) {
+            throw IllegalStateException("Las capas necesitan aproximadamente ${estimated / (1024 * 1024)} MiB para guardarse. Reduce capas o cierra otras apps.")
+        }
+        val result = mutableListOf<List<LayerSnapshot>>()
+        try {
+            frameLayers.forEach { layers ->
+                val copied = mutableListOf<LayerSnapshot>()
+                layers.forEach { layer ->
+                    val bitmap = layer.bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                        ?: throw OutOfMemoryError("No se pudo copiar una capa")
+                    copied += LayerSnapshot(layer.name, bitmap, layer.visible, layer.opacity)
+                }
+                result += copied
+            }
+            return result
+        } catch (error: Throwable) {
+            result.flatten().forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
+            if (error is OutOfMemoryError) throw IllegalStateException("Memoria insuficiente para guardar las capas.")
+            throw error
+        }
+    }
+
+    private fun releaseLayerSnapshots(snapshots: List<List<LayerSnapshot>>) {
+        snapshots.flatten().forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
     }
 
     private fun showLayerManager() {
