@@ -96,6 +96,7 @@ class MainActivity : Activity() {
         header.addView(button("Abrir") { openProject() })
         header.addView(button("Guardar") { saveProject() })
         header.addView(button("Vídeo") { pickVideo() })
+        header.addView(button("Imagen") { pickImage() })
         root.addView(header)
 
         val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
@@ -368,6 +369,42 @@ class MainActivity : Activity() {
             }.setNegativeButton("Cerrar", null).show()
     }
 
+    private fun pickImage() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+        }
+        startActivityForResult(intent, 45)
+    }
+
+    private fun importImage(uri: Uri) {
+        Thread {
+            var bitmap: Bitmap? = null
+            try {
+                contentResolver.openInputStream(uri)?.use { bitmap = BitmapFactory.decodeStream(it) }
+                val source = bitmap ?: throw IllegalArgumentException("Imagen no válida")
+                val scale = min(480f / source.width, 480f / source.height).coerceAtMost(1f)
+                val w = (source.width * scale).toInt().coerceAtLeast(1)
+                val h = (source.height * scale).toInt().coerceAtLeast(1)
+                val frame = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
+                Canvas(frame).drawBitmap(source, null, RectF((480-w)/2f, (480-h)/2f, (480+w)/2f, (480+h)/2f), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                source.recycle()
+                bitmap = null
+                runOnUiThread {
+                    frames.add(current + 1, frame)
+                    frameDurations.add(current + 1, 1000 / fps)
+                    current++
+                    clearHistory()
+                    refresh()
+                    Toast.makeText(this, "Imagen importada como fotograma", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                bitmap?.let { if (!it.isRecycled) it.recycle() }
+                runOnUiThread { Toast.makeText(this, "Error al importar imagen", Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
+
     private fun pickVideo() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -383,6 +420,7 @@ class MainActivity : Activity() {
         if (requestCode == 42 && resultCode == RESULT_OK && data?.data != null) writeZip(data.data!!)
         if (requestCode == 43 && resultCode == RESULT_OK && data?.data != null) writeProject(data.data!!)
         if (requestCode == 44 && resultCode == RESULT_OK && data?.data != null) readProject(data.data!!)
+        if (requestCode == 45 && resultCode == RESULT_OK && data?.data != null) importImage(data.data!!)
     }
 
     private fun importVideo(uri: Uri) {
