@@ -619,6 +619,7 @@ class MainActivity : Activity() {
                     ZipInputStream(input).use { zip ->
                         while (true) {
                             val entry = zip.nextEntry ?: break
+                            if (loaded.size >= 120 && entry.name.startsWith("frames/")) break
                             if (entry.name == "project.txt") {
                                 val bytes = ByteArrayOutputStream()
                                 zip.copyTo(bytes)
