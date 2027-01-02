@@ -466,6 +466,7 @@ class MainActivity : Activity() {
                                 zip.copyTo(bytes)
                                 val text = bytes.toString(Charsets.UTF_8.name())
                                 loadedFps = Regex("FPS=(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 12
+                                loadedDurations = Regex("DURATIONS=([0-9,]+)").find(text)?.groupValues?.get(1)?.split(",")?.mapNotNull { it.toIntOrNull()?.coerceIn(16, 10000) } ?: emptyList()
                             } else if (entry.name.startsWith("frames/") && entry.name.endsWith(".png")) {
                                 val bytes = ByteArrayOutputStream()
                                 zip.copyTo(bytes)
@@ -506,7 +507,7 @@ class MainActivity : Activity() {
             java.io.FileOutputStream(autosaveFile()).use { output ->
                 ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                     zip.putNextEntry(ZipEntry("project.txt"))
-                    zip.write("PIXANI1\nFPS=${fps}\nWIDTH=${frames[0].width}\nHEIGHT=${frames[0].height}\n".toByteArray())
+                    zip.write("PIXANI2\nFPS=${fps}\nWIDTH=${frames[0].width}\nHEIGHT=${frames[0].height}\nDURATIONS=${frameDurations.joinToString(",")}\n".toByteArray())
                     zip.closeEntry()
                     frames.forEachIndexed { index, bitmap ->
                         zip.putNextEntry(ZipEntry("frames/${index.toString().padStart(5, '0')}.png"))
@@ -538,6 +539,8 @@ class MainActivity : Activity() {
                             val bytes = ByteArrayOutputStream()
                             zip.copyTo(bytes)
                             fps = Regex("FPS=(\\d+)").find(bytes.toString(Charsets.UTF_8.name()))?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 30) ?: fps
+                            val durationLine = Regex("DURATIONS=([0-9,]+)").find(bytes.toString(Charsets.UTF_8.name()))?.groupValues?.get(1)
+                            if (durationLine != null) frameDurations.addAll(durationLine.split(",").mapNotNull { it.toIntOrNull()?.coerceIn(16, 10000) })
                         }
                         zip.closeEntry()
                     }
@@ -548,7 +551,11 @@ class MainActivity : Activity() {
                 frames.clear()
                 frames.addAll(restored)
                 frameDurations.clear()
-                frameDurations.addAll(restored.indices.map { 1000 / fps })
+                if (frameDurations.size != restored.size) {
+                    val saved = frameDurations.toList()
+                    frameDurations.clear()
+                    frameDurations.addAll(restored.indices.map { saved.getOrNull(it) ?: (1000 / fps) })
+                }
                 current = 0
                 refresh()
                 Toast.makeText(this, "Proyecto recuperado automáticamente", Toast.LENGTH_LONG).show()
