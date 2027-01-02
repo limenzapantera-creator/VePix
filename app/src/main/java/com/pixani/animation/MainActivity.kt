@@ -109,6 +109,8 @@ class MainActivity : Activity() {
         tools.addView(button("Cuadrícula") { showGrid = !showGrid; refresh() })
         tools.addView(button("Color") { showColorDialog() })
         tools.addView(button("Transformar") { showTransformDialog() })
+        tools.addView(button("Mover vista") { toolMode = 6; eraser = false })
+        tools.addView(button("Ajustar zoom") { zoom = 1f; panX = 0f; panY = 0f; refresh() })
         tools.addView(button(if (onion) "Papel cebolla ✓" else "Papel cebolla") {
             onion = !onion; refresh()
         })
@@ -621,6 +623,8 @@ class MainActivity : Activity() {
         private var drawing = false
         private var previousFocusX = 0f
         private var previousFocusY = 0f
+        private var lastTouchX = 0f
+        private var lastTouchY = 0f
         private val checker = Paint()
         private val canvasPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val scaleDetector = ScaleGestureDetector(this@MainActivity, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -705,7 +709,8 @@ class MainActivity : Activity() {
                 MotionEvent.ACTION_DOWN -> {
                     if (event.x < left || event.x > left + side || event.y < top || event.y > top + side) return false
                     pushUndoSnapshot()
-                    lastX = x; lastY = y; startX = x; startY = y; drawing = true
+                    lastX = x; lastY = y; startX = x; startY = y; lastTouchX = event.x; lastTouchY = event.y; drawing = true
+                    if (toolMode == 6) return true
                     if (toolMode == 5) {
                         brushColor = frames[current].getPixel(x.toInt().coerceIn(0, frames[current].width - 1), y.toInt().coerceIn(0, frames[current].height - 1))
                         undo.removeLast().recycle()
@@ -729,7 +734,12 @@ class MainActivity : Activity() {
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> if (drawing) {
-                    if (toolMode == 0) {
+                    if (toolMode == 6) {
+                        panX += event.x - lastTouchX
+                        panY += event.y - lastTouchY
+                        lastTouchX = event.x
+                        lastTouchY = event.y
+                    } else if (toolMode == 0) {
                         val c = Canvas(frames[current])
                         paint.color = if (eraser) Color.TRANSPARENT else brushColor
                         paint.xfermode = if (eraser) PorterDuffXfermode(PorterDuff.Mode.CLEAR) else null
@@ -741,7 +751,7 @@ class MainActivity : Activity() {
                     return true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (drawing && event.action == MotionEvent.ACTION_UP && toolMode != 0) {
+                    if (drawing && event.action == MotionEvent.ACTION_UP && toolMode != 0 && toolMode != 6) {
                         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = brushColor; style = Paint.Style.STROKE; strokeWidth = brushWidth }
                         val target = Canvas(frames[current])
                         when (toolMode) {
