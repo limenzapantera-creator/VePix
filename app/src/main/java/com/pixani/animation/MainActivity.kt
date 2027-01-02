@@ -420,23 +420,44 @@ class MainActivity : Activity() {
         }
         val upper = layers[index]
         val lower = layers[index - 1]
-        try {
-            if (upper.visible && upper.opacity > 0) {
-                val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = upper.opacity.coerceIn(0, 255) }
-                Canvas(lower.bitmap).drawBitmap(upper.bitmap, 0f, 0f, paint)
-            }
+        if (!canAllocateBitmaps(1, lower.bitmap.width, lower.bitmap.height)) {
+            Toast.makeText(this, "No hay memoria para fusionar las capas", Toast.LENGTH_LONG).show()
+            return
+        }
+        val merged = try {
+            Bitmap.createBitmap(lower.bitmap.width, lower.bitmap.height, Bitmap.Config.ARGB_8888)
         } catch (_: OutOfMemoryError) {
             Toast.makeText(this, "No hay memoria para fusionar las capas", Toast.LENGTH_LONG).show()
             return
         }
+        try {
+            val canvas = Canvas(merged)
+            if (lower.visible && lower.opacity > 0) {
+                val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = lower.opacity.coerceIn(0, 255) }
+                canvas.drawBitmap(lower.bitmap, 0f, 0f, paint)
+            }
+            if (upper.visible && upper.opacity > 0) {
+                val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = upper.opacity.coerceIn(0, 255) }
+                canvas.drawBitmap(upper.bitmap, 0f, 0f, paint)
+            }
+        } catch (_: OutOfMemoryError) {
+            if (!merged.isRecycled) merged.recycle()
+            Toast.makeText(this, "No se pudo completar la fusión por falta de memoria", Toast.LENGTH_LONG).show()
+            return
+        }
+        val oldLower = lower.bitmap
+        val oldUpper = upper.bitmap
+        lower.bitmap = merged
+        lower.visible = true
+        lower.opacity = 255
         layers.removeAt(index)
-        if (!upper.bitmap.isRecycled) upper.bitmap.recycle()
+        if (!oldLower.isRecycled) oldLower.recycle()
+        if (!oldUpper.isRecycled) oldUpper.recycle()
         activeLayerIndices[current] = index - 1
-        frames[current] = lower.bitmap
+        frames[current] = merged
         clearHistory()
         refresh()
     }
-
     private fun deleteLayer() {
         finishSelectionForFrameChange()
         val layers = frameLayers[current]
