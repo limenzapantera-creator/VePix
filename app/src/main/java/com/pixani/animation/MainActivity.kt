@@ -496,7 +496,14 @@ class MainActivity : Activity() {
     }
 
     private fun pushUndoSnapshot() {
-        undo.addLast(frames[current].copy(Bitmap.Config.ARGB_8888, true))
+        val snapshot = try {
+            frames[current].copy(Bitmap.Config.ARGB_8888, true)
+                ?: throw OutOfMemoryError("No se pudo crear la copia")
+        } catch (_: OutOfMemoryError) {
+            Toast.makeText(this, "Memoria insuficiente para guardar el historial. Cierra otras apps.", Toast.LENGTH_LONG).show()
+            return
+        }
+        undo.addLast(snapshot)
         while (undo.size > 12) undo.removeFirst().recycle()
         redo.forEach { if (!it.isRecycled) it.recycle() }
         redo.clear()
@@ -505,7 +512,14 @@ class MainActivity : Activity() {
     private fun undoStroke() {
         finishSelectionForFrameChange()
         if (undo.isNotEmpty()) {
-            redo.addLast(frames[current].copy(Bitmap.Config.ARGB_8888, true))
+            val currentCopy = try {
+                frames[current].copy(Bitmap.Config.ARGB_8888, true)
+                    ?: throw OutOfMemoryError("No se pudo crear la copia")
+            } catch (_: OutOfMemoryError) {
+                Toast.makeText(this, "No hay memoria para deshacer sin perder el estado actual.", Toast.LENGTH_LONG).show()
+                return
+            }
+            redo.addLast(currentCopy)
             while (redo.size > 12) redo.removeFirst().recycle()
             frames[current].recycle()
             frames[current] = undo.removeLast()
@@ -516,7 +530,14 @@ class MainActivity : Activity() {
     private fun redoStroke() {
         finishSelectionForFrameChange()
         if (redo.isNotEmpty()) {
-            undo.addLast(frames[current].copy(Bitmap.Config.ARGB_8888, true))
+            val currentCopy = try {
+                frames[current].copy(Bitmap.Config.ARGB_8888, true)
+                    ?: throw OutOfMemoryError("No se pudo crear la copia")
+            } catch (_: OutOfMemoryError) {
+                Toast.makeText(this, "No hay memoria para rehacer sin perder el estado actual.", Toast.LENGTH_LONG).show()
+                return
+            }
+            undo.addLast(currentCopy)
             while (undo.size > 12) undo.removeFirst().recycle()
             frames[current].recycle()
             frames[current] = redo.removeLast()
