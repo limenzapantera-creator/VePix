@@ -327,6 +327,10 @@ class MainActivity : Activity() {
         redo.forEach { if (!it.isRecycled) it.recycle() }
         undo.clear()
         redo.clear()
+        selectionBitmap?.let { if (!it.isRecycled) it.recycle() }
+        selectionBitmap = null
+        selectionRect = null
+        movingSelection = false
     }
 
     private fun pushUndoSnapshot() {
@@ -1155,7 +1159,7 @@ class MainActivity : Activity() {
                     return true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (drawing && event.action == MotionEvent.ACTION_UP && toolMode == 7) {
+                    if (drawing && toolMode == 7) {
                         if (movingSelection) {
                             val bitmap = selectionBitmap
                             val rect = selectionRect
@@ -1165,13 +1169,14 @@ class MainActivity : Activity() {
                                 selectionBitmap = null
                             }
                             movingSelection = false
-                        } else {
+                        } else if (event.action == MotionEvent.ACTION_UP) {
                             val l = min(startX, x).toInt().coerceIn(0, frames[current].width - 1)
                             val t = min(startY, y).toInt().coerceIn(0, frames[current].height - 1)
                             val r = max(startX, x).toInt().coerceIn(l + 1, frames[current].width)
                             val b = max(startY, y).toInt().coerceIn(t + 1, frames[current].height)
                             selectionRect = Rect(l, t, r, b)
                         }
+                        drawing = false
                         refresh()
                     }
                     if (drawing && event.action == MotionEvent.ACTION_UP && toolMode != 0 && toolMode != 6 && toolMode != 7) {
