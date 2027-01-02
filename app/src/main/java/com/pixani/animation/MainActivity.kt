@@ -1112,6 +1112,8 @@ class MainActivity : Activity() {
     }
 
     private fun importImage(uri: Uri) {
+        val targetCanvasWidth = canvasWidth
+        val targetCanvasHeight = canvasHeight
         Thread {
             var bitmap: Bitmap? = null
             try {
@@ -1125,11 +1127,11 @@ class MainActivity : Activity() {
                 contentResolver.openInputStream(uri)?.use { bitmap = BitmapFactory.decodeStream(it, null, options) }
                     ?: throw IllegalArgumentException("No se pudo leer la imagen")
                 val source = bitmap ?: throw IllegalArgumentException("Imagen no válida")
-                val scale = min(480f / source.width, 480f / source.height).coerceAtMost(1f)
+                val scale = min(targetCanvasWidth.toFloat() / source.width, targetCanvasHeight.toFloat() / source.height).coerceAtMost(1f)
                 val w = (source.width * scale).toInt().coerceAtLeast(1)
                 val h = (source.height * scale).toInt().coerceAtLeast(1)
-                val frame = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
-                Canvas(frame).drawBitmap(source, null, RectF((480-w)/2f, (480-h)/2f, (480+w)/2f, (480+h)/2f), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                val frame = Bitmap.createBitmap(targetCanvasWidth, targetCanvasHeight, Bitmap.Config.ARGB_8888)
+                Canvas(frame).drawBitmap(source, null, RectF((targetCanvasWidth-w)/2f, (targetCanvasHeight-h)/2f, (targetCanvasWidth+w)/2f, (targetCanvasHeight+h)/2f), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
                 source.recycle()
                 bitmap = null
                 runOnUiThread {
@@ -1181,6 +1183,8 @@ class MainActivity : Activity() {
     }
 
     private fun importVideo(uri: Uri) {
+        val targetCanvasWidth = canvasWidth
+        val targetCanvasHeight = canvasHeight
         if (playing) togglePlayback()
         Toast.makeText(this, "Importando fotogramas…", Toast.LENGTH_SHORT).show()
         Thread {
@@ -1211,7 +1215,7 @@ class MainActivity : Activity() {
                     }
                     if (scaled !== frame && !frame.isRecycled) frame.recycle()
                     val sheet = try {
-                        Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
+                        Bitmap.createBitmap(targetCanvasWidth, targetCanvasHeight, Bitmap.Config.ARGB_8888)
                     } catch (error: OutOfMemoryError) {
                         if (!scaled.isRecycled) scaled.recycle()
                         throw error
@@ -1219,8 +1223,8 @@ class MainActivity : Activity() {
                     try {
                         Canvas(sheet).drawBitmap(
                             scaled,
-                            (480 - targetWidth) / 2f,
-                            (480 - targetHeight) / 2f,
+                            (targetCanvasWidth - targetWidth) / 2f,
+                            (targetCanvasHeight - targetHeight) / 2f,
                             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
                         )
                         extracted += sheet
@@ -1296,7 +1300,7 @@ class MainActivity : Activity() {
                 contentResolver.openOutputStream(uri)?.use { output ->
                     ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                         val metadata = StringBuilder()
-                        metadata.append("PIXANI3\nFPS=$projectFps\nWIDTH=480\nHEIGHT=480\nFRAME_COUNT=${layers.size}\n")
+                        metadata.append("PIXANI3\nFPS=$projectFps\nWIDTH=$canvasWidth\nHEIGHT=$canvasHeight\nFRAME_COUNT=${layers.size}\n")
                         metadata.append("DURATIONS=${durations.joinToString(",")}\n")
                         metadata.append("ONION=${if (savedOnion) 1 else 0}\nONION_PREV=$previousAlpha\nONION_NEXT=$nextAlpha\nLAYERS=1\n")
                         layers.forEachIndexed { frameIndex, frameLayersSnapshot ->
@@ -1315,7 +1319,7 @@ class MainActivity : Activity() {
                                 if (!layer.bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)) throw IllegalStateException("No se pudo codificar una capa")
                                 zip.closeEntry()
                             }
-                            val composite = composeLayers(frameLayersSnapshot, 480, 480)
+                            val composite = composeLayers(frameLayersSnapshot, canvasWidth, canvasHeight)
                             composites += composite
                             zip.putNextEntry(ZipEntry("frames/${frameIndex.toString().padStart(5, '0')}.png"))
                             if (!composite.compress(Bitmap.CompressFormat.PNG, 100, zip)) throw IllegalStateException("No se pudo codificar un fotograma")
@@ -1531,7 +1535,7 @@ class MainActivity : Activity() {
             java.io.FileOutputStream(temporary).use { output ->
                 ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                     val metadata = StringBuilder()
-                    metadata.append("PIXANI3\nFPS=$savedFps\nWIDTH=480\nHEIGHT=480\nFRAME_COUNT=${layers.size}\n")
+                    metadata.append("PIXANI3\nFPS=$savedFps\nWIDTH=$canvasWidth\nHEIGHT=$canvasHeight\nFRAME_COUNT=${layers.size}\n")
                     metadata.append("DURATIONS=${durations.joinToString(",")}\n")
                     metadata.append("ONION=${if (onion) 1 else 0}\nONION_PREV=$onionPreviousAlpha\nONION_NEXT=$onionNextAlpha\nLAYERS=1\n")
                     layers.forEachIndexed { frameIndex, frameLayersSnapshot ->
