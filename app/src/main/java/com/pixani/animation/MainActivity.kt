@@ -147,6 +147,8 @@ class MainActivity : Activity() {
         frameTools.addView(button("＋ Cuadro") { addFrame() })
         frameTools.addView(button("Duplicar") { duplicateFrame() })
         frameTools.addView(button("Eliminar") { deleteFrame() })
+        frameTools.addView(button("↑") { reorderFrame(-1) })
+        frameTools.addView(button("↓") { reorderFrame(1) })
         root.addView(frameTools)
 
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
@@ -217,6 +219,10 @@ class MainActivity : Activity() {
     }
 
     private fun addFrame() {
+        if (frames.size >= 120) {
+            Toast.makeText(this, "Límite de 120 fotogramas por proyecto", Toast.LENGTH_SHORT).show()
+            return
+        }
         frames.add(current + 1, Bitmap.createBitmap(frames[current].width, frames[current].height, Bitmap.Config.ARGB_8888))
         frameDurations.add(current + 1, frameDurations.getOrElse(current) { 1000 / fps })
         redo.clear()
@@ -225,6 +231,10 @@ class MainActivity : Activity() {
     }
 
     private fun duplicateFrame() {
+        if (frames.size >= 120) {
+            Toast.makeText(this, "Límite de 120 fotogramas por proyecto", Toast.LENGTH_SHORT).show()
+            return
+        }
         val copy = frames[current].copy(Bitmap.Config.ARGB_8888, true)
         frames.add(current + 1, copy); frameDurations.add(current + 1, frameDurations.getOrElse(current) { 1000 / fps }); current++; redo.clear()
         undo.clear(); refresh()
@@ -736,6 +746,11 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        if (playing) {
+            playing = false
+            handler.removeCallbacks(player)
+            if (::playbackButton.isInitialized) playbackButton.text = "Reproducir"
+        }
         if (::canvasView.isInitialized && frames.isNotEmpty()) saveAutosave()
         super.onPause()
     }
