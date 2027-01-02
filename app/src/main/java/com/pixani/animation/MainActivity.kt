@@ -179,9 +179,9 @@ class MainActivity : Activity() {
         ensureLayerState()
         val runtime = Runtime.getRuntime()
         val availableHeap = (runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()).coerceAtLeast(0L)
-        val bytesPerLayer = frames.firstOrNull()?.let { it.width.toLong() * it.height.toLong() * 4L } ?: 0L
-        val layerCount = frameLayers.sumOf { it.size }
-        val estimated = bytesPerLayer * layerCount
+        val estimated = frameLayers.sumOf { layers ->
+            layers.sumOf { layer -> layer.bitmap.width.toLong() * layer.bitmap.height.toLong() * 4L }
+        }
         if (estimated > (availableHeap * 0.35).toLong()) {
             throw IllegalStateException("Las capas necesitan aproximadamente ${estimated / (1024 * 1024)} MiB para guardarse. Reduce capas o cierra otras apps.")
         }
