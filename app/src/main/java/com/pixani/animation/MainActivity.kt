@@ -819,17 +819,33 @@ class MainActivity : Activity() {
                     val scale = min(320f / frame.width, 320f / frame.height).coerceAtMost(1f)
                     val targetWidth = (frame.width * scale).toInt().coerceAtLeast(1)
                     val targetHeight = (frame.height * scale).toInt().coerceAtLeast(1)
-                    val scaled = Bitmap.createScaledBitmap(frame, targetWidth, targetHeight, true)
-                    if (scaled !== frame) frame.recycle()
-                    val sheet = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
-                    Canvas(sheet).drawBitmap(
-                        scaled,
-                        (480 - targetWidth) / 2f,
-                        (480 - targetHeight) / 2f,
-                        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-                    )
-                    if (scaled !== sheet && !scaled.isRecycled) scaled.recycle()
-                    extracted += sheet
+                    val scaled = try {
+                        Bitmap.createScaledBitmap(frame, targetWidth, targetHeight, true)
+                    } catch (error: OutOfMemoryError) {
+                        if (!frame.isRecycled) frame.recycle()
+                        throw error
+                    }
+                    if (scaled !== frame && !frame.isRecycled) frame.recycle()
+                    val sheet = try {
+                        Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
+                    } catch (error: OutOfMemoryError) {
+                        if (!scaled.isRecycled) scaled.recycle()
+                        throw error
+                    }
+                    try {
+                        Canvas(sheet).drawBitmap(
+                            scaled,
+                            (480 - targetWidth) / 2f,
+                            (480 - targetHeight) / 2f,
+                            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                        )
+                        extracted += sheet
+                    } catch (error: Throwable) {
+                        if (!sheet.isRecycled) sheet.recycle()
+                        throw error
+                    } finally {
+                        if (!scaled.isRecycled) scaled.recycle()
+                    }
                 }
             } catch (e: OutOfMemoryError) {
                 extracted.forEach { if (!it.isRecycled) it.recycle() }
