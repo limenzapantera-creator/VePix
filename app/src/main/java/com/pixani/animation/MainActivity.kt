@@ -197,7 +197,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 setPadding(dp(3), dp(2), dp(3), dp(2))
                 setBackgroundColor(if (index == current) Color.rgb(75, 48, 125) else Color.TRANSPARENT)
-                setOnClickListener { current = index; clearHistory(); refresh() }
+                setOnClickListener { if (index != current) finishSelectionForFrameChange(); current = index; clearHistory(); refresh() }
             }
             val preview = ImageView(this).apply {
                 setImageBitmap(frames[index])
@@ -229,6 +229,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Límite de 120 fotogramas por proyecto", Toast.LENGTH_SHORT).show()
             return
         }
+        finishSelectionForFrameChange()
         frames.add(current + 1, Bitmap.createBitmap(frames[current].width, frames[current].height, Bitmap.Config.ARGB_8888))
         frameDurations.add(current + 1, frameDurations.getOrElse(current) { 1000 / fps })
         redo.clear()
@@ -241,6 +242,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Límite de 120 fotogramas por proyecto", Toast.LENGTH_SHORT).show()
             return
         }
+        finishSelectionForFrameChange()
         val copy = frames[current].copy(Bitmap.Config.ARGB_8888, true)
         frames.add(current + 1, copy); frameDurations.add(current + 1, frameDurations.getOrElse(current) { 1000 / fps }); current++; redo.clear()
         undo.clear(); refresh()
@@ -249,6 +251,7 @@ class MainActivity : Activity() {
     private fun reorderFrame(delta: Int) {
         val target = current + delta
         if (target !in frames.indices) return
+        finishSelectionForFrameChange()
         val bitmap = frames.removeAt(current)
         val duration = frameDurations.removeAt(current)
         frames.add(target, bitmap)
@@ -259,12 +262,14 @@ class MainActivity : Activity() {
     }
 
     private fun deleteFrame() {
+        finishSelectionForFrameChange()
         if (frames.size <= 1) { frames[0].eraseColor(Color.TRANSPARENT); undo.clear(); redo.clear() }
         else { frames.removeAt(current).recycle(); frameDurations.removeAt(current); current = current.coerceAtMost(frames.lastIndex) }
         clearHistory(); refresh()
     }
 
     private fun moveFrame(delta: Int) {
+        if (current + delta in frames.indices) finishSelectionForFrameChange()
         current = (current + delta).coerceIn(0, frames.lastIndex)
         undo.clear(); refresh()
     }
@@ -344,6 +349,14 @@ class MainActivity : Activity() {
             handler.removeCallbacks(player)
         }
         refresh()
+    }
+
+    private fun finishSelectionForFrameChange() {
+        commitSelectionMove()
+        selectionBitmap?.let { if (!it.isRecycled) it.recycle() }
+        selectionBitmap = null
+        selectionRect = null
+        movingSelection = false
     }
 
     private fun clearHistory() {
