@@ -1525,11 +1525,9 @@ class MainActivity : Activity() {
             )
         }
         try {
-            frames.forEach { bitmap ->
-                if (bitmap.isRecycled) throw IllegalStateException("Fotograma no disponible")
-                val copy = bitmap.copy(Bitmap.Config.ARGB_8888, false)
-                    ?: throw IllegalStateException("No hay memoria para preparar la exportación")
-                copies += copy
+            frames.indices.forEach { index ->
+                if (frames[index].isRecycled) throw IllegalStateException("Fotograma no disponible")
+                copies += composeFrame(index)
             }
             return copies to frameDurations.toList()
         } catch (error: Throwable) {
