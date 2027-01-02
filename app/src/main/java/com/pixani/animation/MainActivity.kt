@@ -437,7 +437,15 @@ class MainActivity : Activity() {
         Thread {
             var bitmap: Bitmap? = null
             try {
-                contentResolver.openInputStream(uri)?.use { bitmap = BitmapFactory.decodeStream(it) }
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    ?: throw IllegalArgumentException("No se pudo abrir la imagen")
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("Imagen no válida")
+                var sample = 1
+                while (bounds.outWidth / sample > 960 || bounds.outHeight / sample > 960) sample *= 2
+                val options = BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1); inPreferredConfig = Bitmap.Config.ARGB_8888 }
+                contentResolver.openInputStream(uri)?.use { bitmap = BitmapFactory.decodeStream(it, null, options) }
+                    ?: throw IllegalArgumentException("No se pudo leer la imagen")
                 val source = bitmap ?: throw IllegalArgumentException("Imagen no válida")
                 val scale = min(480f / source.width, 480f / source.height).coerceAtMost(1f)
                 val w = (source.width * scale).toInt().coerceAtLeast(1)
