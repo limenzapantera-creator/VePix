@@ -44,6 +44,9 @@ class MainActivity : Activity() {
     private var showGrid = false
     private var symmetry = false
     private var eraser = false
+    private var selectionRect: Rect? = null
+    private var selectionBitmap: Bitmap? = null
+    private var movingSelection = false
     private var zoom = 1f
     private var panX = 0f
     private var panY = 0f
@@ -125,6 +128,7 @@ class MainActivity : Activity() {
         tools.addView(button("RGB") { showRgbDialog() })
         tools.addView(button("HEX") { showHexDialog() })
         tools.addView(button("Transformar") { showTransformDialog() })
+        tools.addView(button("Selección") { toolMode = 7; eraser = false })
         tools.addView(button("Mover vista") { toolMode = 6; eraser = false })
         tools.addView(button("Ajustar zoom") { zoom = 1f; panX = 0f; panY = 0f; refresh() })
         tools.addView(button(if (onion) "Papel cebolla ✓" else "Papel cebolla") {
@@ -1013,6 +1017,19 @@ class MainActivity : Activity() {
                     canvas.drawLine(dest.left, gy, dest.right, gy, gp)
                 }
             }
+            selectionRect?.let { selected ->
+                val selectionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.rgb(40, 150, 255)
+                    style = Paint.Style.STROKE
+                    strokeWidth = dp(2).toFloat()
+                    pathEffect = DashPathEffect(floatArrayOf(dp(6).toFloat(), dp(4).toFloat()), 0f)
+                }
+                val sx = dest.left + selected.left * dest.width() / frames[current].width
+                val sy = dest.top + selected.top * dest.height() / frames[current].height
+                val ex = dest.left + selected.right * dest.width() / frames[current].width
+                val ey = dest.top + selected.bottom * dest.height() / frames[current].height
+                canvas.drawRect(sx, sy, ex, ey, selectionPaint)
+            }
             if (showRuler) {
                 val rp = Paint().apply { color = Color.WHITE; textSize = dp(10).toFloat(); strokeWidth = 1f }
                 for (i in 0..10) {
@@ -1055,9 +1072,32 @@ class MainActivity : Activity() {
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     if (event.x < canvasLeft || event.x > canvasLeft + scaledSide || event.y < canvasTop || event.y > canvasTop + scaledSide) return false
-                    if (toolMode != 6 && toolMode != 5) pushUndoSnapshot()
+                    if (toolMode != 6 && toolMode != 5 && toolMode != 7) pushUndoSnapshot()
                     lastX = x; lastY = y; startX = x; startY = y; lastTouchX = event.x; lastTouchY = event.y; drawing = true
                     if (toolMode == 6) return true
+                    if (toolMode == 7) {
+                        val selected = selectionRect
+                        if (selected != null && x >= selected.left && x <= selected.right && y >= selected.top && y <= selected.bottom) {
+                            pushUndoSnapshot()
+                            val l = selected.left.coerceIn(0, frames[current].width - 1)
+                            val t = selected.top.coerceIn(0, frames[current].height - 1)
+                            val r = selected.right.coerceIn(l + 1, frames[current].width)
+                            val b = selected.bottom.coerceIn(t + 1, frames[current].height)
+                            selectionBitmap?.recycle()
+                            selectionBitmap = Bitmap.createBitmap(frames[current], l, t, r - l, b - t)
+                            val clear = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
+                            Canvas(frames[current]).drawRect(l.toFloat(), t.toFloat(), r.toFloat(), b.toFloat(), clear)
+                            selectionRect = Rect(l, t, r, b)
+                            movingSelection = true
+                        } else {
+                            selectionBitmap?.recycle()
+                            selectionBitmap = null
+                            selectionRect = null
+                            movingSelection = false
+                        }
+                        invalidate()
+                        return true
+                    }
                     if (toolMode == 5) {
                         brushColor = frames[current].getPixel(x.toInt().coerceIn(0, frames[current].width - 1), y.toInt().coerceIn(0, frames[current].height - 1))
                         drawing = false
@@ -1087,6 +1127,21 @@ class MainActivity : Activity() {
                         clampPan()
                         lastTouchX = event.x
                         lastTouchY = event.y
+                    } else if (toolMode == 7) {
+                        if (movingSelection && selectionRect != null) {
+                            val dx = (x - lastX).toInt()
+                            val dy = (y - lastY).toInt()
+                            selectionRect?.offset(dx, dy)
+                            selectionRect?.let { rect ->
+                                val maxX = frames[current].width
+                                val maxY = frames[current].height
+                                if (rect.left < 0) rect.offset(-rect.left, 0)
+                                if (rect.top < 0) rect.offset(0, -rect.top)
+                                if (rect.right > maxX) rect.offset(maxX - rect.right, 0)
+                                if (rect.bottom > maxY) rect.offset(0, maxY - rect.bottom)
+                            }
+                            lastX = x; lastY = y
+                        }
                     } else if (toolMode == 0) {
                         val c = Canvas(frames[current])
                         paint.color = if (eraser) Color.TRANSPARENT else brushColor
@@ -1100,7 +1155,26 @@ class MainActivity : Activity() {
                     return true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (drawing && event.action == MotionEvent.ACTION_UP && toolMode != 0 && toolMode != 6) {
+                    if (drawing && event.action == MotionEvent.ACTION_UP && toolMode == 7) {
+                        if (movingSelection) {
+                            val bitmap = selectionBitmap
+                            val rect = selectionRect
+                            if (bitmap != null && rect != null) {
+                                Canvas(frames[current]).drawBitmap(bitmap, null, rect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                                bitmap.recycle()
+                                selectionBitmap = null
+                            }
+                            movingSelection = false
+                        } else {
+                            val l = min(startX, x).toInt().coerceIn(0, frames[current].width - 1)
+                            val t = min(startY, y).toInt().coerceIn(0, frames[current].height - 1)
+                            val r = max(startX, x).toInt().coerceIn(l + 1, frames[current].width)
+                            val b = max(startY, y).toInt().coerceIn(t + 1, frames[current].height)
+                            selectionRect = Rect(l, t, r, b)
+                        }
+                        refresh()
+                    }
+                    if (drawing && event.action == MotionEvent.ACTION_UP && toolMode != 0 && toolMode != 6 && toolMode != 7) {
                         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                             color = brushColor
                             style = Paint.Style.STROKE
