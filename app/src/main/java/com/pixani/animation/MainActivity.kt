@@ -1632,6 +1632,7 @@ class MainActivity : Activity() {
         val options = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
+            inMutable = true
         }
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
         // Normalize legacy or externally-created project frames to the saved canvas dimensions.
