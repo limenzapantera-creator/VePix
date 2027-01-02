@@ -1144,7 +1144,6 @@ class MainActivity : Activity() {
                                 metadata.append("LAYER=$frameIndex,$layerIndex,${if (layer.visible) 1 else 0},${layer.opacity},$safeName\n")
                             }
                             metadata.append("ACTIVE=$frameIndex,${activeLayerIndices.getOrElse(frameIndex) { 0 }}\n")
-                            }
                         }
                         zip.putNextEntry(ZipEntry("project.txt"))
                         zip.write(metadata.toString().toByteArray(Charsets.UTF_8))
@@ -1205,14 +1204,6 @@ class MainActivity : Activity() {
                                             if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120) savedActiveIndices[frameIndex] = layerIndex.coerceIn(0, 11)
                                         }
                                     }
-                                    metadata.lineSequence().filter { it.startsWith("ACTIVE=") }.forEach { line ->
-                                    val parts = line.removePrefix("ACTIVE=").split(",")
-                                    if (parts.size == 2) {
-                                        val frameIndex = parts[0].toIntOrNull()
-                                        val layerIndex = parts[1].toIntOrNull()
-                                        if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120) savedActiveIndices[frameIndex] = layerIndex.coerceIn(0, 11)
-                                    }
-                                }
                                 metadata.lineSequence().filter { it.startsWith("LAYER=") }.forEach { line ->
                                         val parts = line.removePrefix("LAYER=").split(",", limit = 5)
                                         if (parts.size == 5) {
@@ -1378,7 +1369,6 @@ class MainActivity : Activity() {
                             metadata.append("LAYER=$frameIndex,$layerIndex,${if (layer.visible) 1 else 0},${layer.opacity},$safeName\n")
                         }
                         metadata.append("ACTIVE=$frameIndex,${activeLayerIndices.getOrElse(frameIndex) { 0 }}\n")
-                        }
                     }
                     zip.putNextEntry(ZipEntry("project.txt"))
                     zip.write(metadata.toString().toByteArray(Charsets.UTF_8))
@@ -1427,6 +1417,14 @@ class MainActivity : Activity() {
                                 onionPreviousAlpha = Regex("ONION_PREV=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 255) ?: onionPreviousAlpha
                                 onionNextAlpha = Regex("ONION_NEXT=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 255) ?: onionNextAlpha
                                 containsLayers = Regex("LAYERS=1").containsMatchIn(metadata)
+                                metadata.lineSequence().filter { it.startsWith("ACTIVE=") }.forEach { line ->
+                                    val parts = line.removePrefix("ACTIVE=").split(",")
+                                    if (parts.size == 2) {
+                                        val frameIndex = parts[0].toIntOrNull()
+                                        val layerIndex = parts[1].toIntOrNull()
+                                        if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120) savedActiveIndices[frameIndex] = layerIndex.coerceIn(0, 11)
+                                    }
+                                }
                                 metadata.lineSequence().filter { it.startsWith("LAYER=") }.forEach { line ->
                                     val parts = line.removePrefix("LAYER=").split(",", limit = 5)
                                     if (parts.size == 5) {
