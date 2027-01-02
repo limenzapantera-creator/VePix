@@ -836,9 +836,22 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    private fun commitSelectionMove() {
+        if (!movingSelection) return
+        val bitmap = selectionBitmap
+        val rect = selectionRect
+        if (bitmap != null && rect != null && !bitmap.isRecycled) {
+            Canvas(frames[current]).drawBitmap(bitmap, null, rect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            bitmap.recycle()
+        }
+        selectionBitmap = null
+        movingSelection = false
+    }
+
     // Export workers must never read live timeline bitmaps: the user can keep drawing,
     // changing frames or triggering undo while compression is running.
     private fun snapshotFrames(): Pair<List<Bitmap>, List<Int>> {
+        commitSelectionMove()
         val copies = mutableListOf<Bitmap>()
         try {
             frames.forEach { bitmap ->
