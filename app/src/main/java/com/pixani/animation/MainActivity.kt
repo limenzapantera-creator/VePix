@@ -1160,6 +1160,7 @@ class MainActivity : Activity() {
         val targetCanvasHeight = canvasHeight
         Thread {
             var bitmap: Bitmap? = null
+            var outputFrame: Bitmap? = null
             try {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -1175,9 +1176,11 @@ class MainActivity : Activity() {
                 val w = (source.width * scale).toInt().coerceAtLeast(1)
                 val h = (source.height * scale).toInt().coerceAtLeast(1)
                 val frame = Bitmap.createBitmap(targetCanvasWidth, targetCanvasHeight, Bitmap.Config.ARGB_8888)
+                outputFrame = frame
                 Canvas(frame).drawBitmap(source, null, RectF((targetCanvasWidth-w)/2f, (targetCanvasHeight-h)/2f, (targetCanvasWidth+w)/2f, (targetCanvasHeight+h)/2f), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
                 source.recycle()
                 bitmap = null
+                outputFrame = null
                 runOnUiThread {
                     if (frames.size >= 120) {
                         frame.recycle()
@@ -1196,11 +1199,13 @@ class MainActivity : Activity() {
                 }
             } catch (e: OutOfMemoryError) {
                 bitmap?.let { if (!it.isRecycled) it.recycle() }
+                outputFrame?.let { if (!it.isRecycled) it.recycle() }
                 runOnUiThread {
                     Toast.makeText(this, "La imagen es demasiado grande para la memoria disponible.", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
                 bitmap?.let { if (!it.isRecycled) it.recycle() }
+                outputFrame?.let { if (!it.isRecycled) it.recycle() }
                 runOnUiThread { Toast.makeText(this, "Error al importar imagen", Toast.LENGTH_LONG).show() }
             }
         }.start()
