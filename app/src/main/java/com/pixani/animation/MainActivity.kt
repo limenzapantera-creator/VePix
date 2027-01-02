@@ -649,14 +649,14 @@ class MainActivity : Activity() {
                             if (loaded.size >= 120 && entry.name.startsWith("frames/")) break
                             if (entry.name == "project.txt") {
                                 val bytes = ByteArrayOutputStream()
-                                zip.copyTo(bytes)
+                                bytes.write(readZipEntryLimited(zip))
                                 val text = bytes.toString(Charsets.UTF_8.name())
                                 loadedFps = Regex("FPS=(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 12
                                 loadedDurations.clear()
                                 loadedDurations.addAll(Regex("DURATIONS=([0-9,]+)").find(text)?.groupValues?.get(1)?.split(",")?.mapNotNull { it.toIntOrNull()?.coerceIn(16, 10000) } ?: emptyList())
                             } else if (entry.name.startsWith("frames/") && entry.name.endsWith(".png")) {
                                 val bytes = ByteArrayOutputStream()
-                                zip.copyTo(bytes)
+                                bytes.write(readZipEntryLimited(zip))
                                 decodeProjectBitmap(bytes.toByteArray())?.let { loaded.add(it) }
                             }
                             zip.closeEntry()
@@ -683,6 +683,20 @@ class MainActivity : Activity() {
                 runOnUiThread { Toast.makeText(this, "No se pudo abrir: ${e.message}", Toast.LENGTH_LONG).show() }
             }
         }.start()
+    }
+
+    private fun readZipEntryLimited(zip: ZipInputStream, limit: Int = 12 * 1024 * 1024): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val count = zip.read(buffer)
+            if (count < 0) break
+            total += count
+            if (total > limit) throw IllegalArgumentException("Entrada del proyecto demasiado grande")
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
     }
 
     private fun decodeProjectBitmap(bytes: ByteArray): Bitmap? {
@@ -729,11 +743,11 @@ class MainActivity : Activity() {
                         val entry = zip.nextEntry ?: break
                         if (entry.name.startsWith("frames/") && entry.name.endsWith(".png")) {
                             val bytes = ByteArrayOutputStream()
-                            zip.copyTo(bytes)
+                            bytes.write(readZipEntryLimited(zip))
                             decodeProjectBitmap(bytes.toByteArray())?.let { restored.add(it) }
                         } else if (entry.name == "project.txt") {
                             val bytes = ByteArrayOutputStream()
-                            zip.copyTo(bytes)
+                            bytes.write(readZipEntryLimited(zip))
                             val metadata = bytes.toString(Charsets.UTF_8.name())
                             fps = Regex("FPS=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 30) ?: fps
                             val durationLine = Regex("DURATIONS=([0-9,]+)").find(metadata)?.groupValues?.get(1)
