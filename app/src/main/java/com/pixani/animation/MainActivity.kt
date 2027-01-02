@@ -34,6 +34,8 @@ class MainActivity : Activity() {
     private data class LayerSnapshot(val name: String, val bitmap: Bitmap, val visible: Boolean, val opacity: Int)
     private val frames = mutableListOf<Bitmap>()
     private val frameDurations = mutableListOf<Int>() // milliseconds per frame
+    private var canvasWidth = 480
+    private var canvasHeight = 480
     private val frameLayers = mutableListOf<MutableList<PixLayer>>()
     private val activeLayerIndices = mutableListOf<Int>()
     private val undo = ArrayDeque<Bitmap>()
@@ -79,7 +81,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(13, 13, 18)
         window.navigationBarColor = Color.rgb(13, 13, 18)
-        val firstLayer = PixLayer("Capa 1", Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888))
+        val firstLayer = PixLayer("Capa 1", Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888))
         frameLayers += mutableListOf(firstLayer)
         activeLayerIndices += 0
         frames += firstLayer.bitmap
@@ -187,6 +189,90 @@ class MainActivity : Activity() {
 
     private fun releaseLayerSnapshots(snapshots: List<List<LayerSnapshot>>) {
         snapshots.flatten().forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
+    }
+
+    private fun showCanvasSizeDialog() {
+        val widthField = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            hint = "Ancho (64–1024)"
+            setText(canvasWidth.toString())
+        }
+        val heightField = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            hint = "Alto (64–1024)"
+            setText(canvasHeight.toString())
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), dp(4))
+            addView(TextView(this@MainActivity).apply { text = "Ancho"; setTextColor(Color.WHITE) })
+            addView(widthField)
+            addView(TextView(this@MainActivity).apply { text = "Alto"; setTextColor(Color.WHITE) })
+            addView(heightField)
+        }
+        AlertDialog.Builder(this).setTitle("Tamaño del lienzo")
+            .setView(panel)
+            .setMessage("Se escalará el contenido de todas las capas. Usa dimensiones pares para exportar MP4.")
+            .setPositiveButton("Aplicar") { _, _ ->
+                val newWidth = widthField.text.toString().toIntOrNull()
+                val newHeight = heightField.text.toString().toIntOrNull()
+                if (newWidth == null || newHeight == null || newWidth !in 64..1024 || newHeight !in 64..1024 || newWidth % 2 != 0 || newHeight % 2 != 0) {
+                    Toast.makeText(this, "Usa números pares entre 64 y 1024", Toast.LENGTH_LONG).show()
+                } else resizeCanvas(newWidth, newHeight)
+            }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun resizeCanvas(newWidth: Int, newHeight: Int) {
+        if (newWidth == canvasWidth && newHeight == canvasHeight) return
+        finishSelectionForFrameChange()
+        ensureLayerState()
+        val allLayers = frameLayers.flatten()
+        val bytesNeeded = allLayers.size.toLong() * newWidth.toLong() * newHeight.toLong() * 4L
+        val runtime = Runtime.getRuntime()
+        val available = (runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()).coerceAtLeast(0L)
+        if (bytesNeeded > (available * 0.55).toLong()) {
+            Toast.makeText(this, "El nuevo lienzo necesita aproximadamente \${bytesNeeded / (1024 * 1024)} MiB. Reduce el tamaño o las capas.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val replacements = mutableListOf<Pair<PixLayer, Bitmap>>()
+        try {
+            allLayers.forEach { layer ->
+                val resized = Bitmap.createBitmap(newWidth, newHeight, Bitmap.Config.ARGB_8888)
+                val scale = min(newWidth.toFloat() / layer.bitmap.width, newHeight.toFloat() / layer.bitmap.height)
+                val targetWidth = layer.bitmap.width * scale
+                val targetHeight = layer.bitmap.height * scale
+                val left = (newWidth - targetWidth) / 2f
+                val top = (newHeight - targetHeight) / 2f
+                Canvas(resized).drawBitmap(
+                    layer.bitmap, null, RectF(left, top, left + targetWidth, top + targetHeight),
+                    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                )
+                replacements += layer to resized
+            }
+        } catch (_: OutOfMemoryError) {
+            replacements.forEach { if (!it.second.isRecycled) it.second.recycle() }
+            Toast.makeText(this, "No hay memoria para cambiar el tamaño del lienzo. No se modificó el proyecto.", Toast.LENGTH_LONG).show()
+            return
+        } catch (_: Exception) {
+            replacements.forEach { if (!it.second.isRecycled) it.second.recycle() }
+            Toast.makeText(this, "No se pudo cambiar el tamaño del lienzo.", Toast.LENGTH_LONG).show()
+            return
+        }
+        replacements.forEach { (layer, resized) ->
+            val old = layer.bitmap
+            layer.bitmap = resized
+            if (!old.isRecycled) old.recycle()
+        }
+        canvasWidth = newWidth
+        canvasHeight = newHeight
+        ensureLayerState()
+        clearHistory()
+        zoom = 1f
+        panX = 0f
+        panY = 0f
+        refresh()
+        Toast.makeText(this, "Lienzo cambiado a \${newWidth} × \${newHeight}", Toast.LENGTH_LONG).show()
     }
 
     private fun showLayerManager() {
@@ -398,6 +484,7 @@ class MainActivity : Activity() {
         tools.addView(button("Duplicar selección") { duplicateSelection() })
         tools.addView(button("Transformar selección") { transformSelection() })
         tools.addView(button("Capas") { showLayerManager() })
+        tools.addView(button("Lienzo") { showCanvasSizeDialog() })
         tools.addView(button("Deseleccionar") { deselectRegion() })
         tools.addView(button("Mover vista") { toolMode = 6; eraser = false })
         tools.addView(button("Ajustar zoom") { zoom = 1f; panX = 0f; panY = 0f; refresh() })
