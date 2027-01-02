@@ -280,9 +280,15 @@ class MainActivity : Activity() {
 
     private fun deleteFrame() {
         finishSelectionForFrameChange()
-        if (frames.size <= 1) { frames[0].eraseColor(Color.TRANSPARENT); undo.clear(); redo.clear() }
-        else { frames.removeAt(current).recycle(); frameDurations.removeAt(current); current = current.coerceAtMost(frames.lastIndex) }
-        clearHistory(); refresh()
+        if (frames.size <= 1) {
+            frames[0].eraseColor(Color.TRANSPARENT)
+        } else {
+            frames.removeAt(current).recycle()
+            frameDurations.removeAt(current)
+            current = current.coerceAtMost(frames.lastIndex)
+        }
+        clearHistory()
+        refresh()
     }
 
     private fun moveFrame(delta: Int) {
