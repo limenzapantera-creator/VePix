@@ -311,15 +311,25 @@ class MainActivity : Activity() {
             try {
                 retriever.setDataSource(this, uri)
                 val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                val intervalUs = 125_000L
-                val count = min(90, max(1, ((duration * 1000L) / intervalUs).toInt()))
+                val intervalUs = if (duration > 0L) max(125_000L, (duration * 1000L) / 60L) else 250_000L
+                val count = min(60, max(1, ((duration * 1000L) / intervalUs).toInt().coerceAtLeast(1)))
                 for (i in 0 until count) {
                     val frame = retriever.getFrameAtTime(i * intervalUs, MediaMetadataRetriever.OPTION_CLOSEST)
                         ?: continue
-                    val scaled = Bitmap.createScaledBitmap(frame, 360, 360, true)
+                    val scale = min(320f / frame.width, 320f / frame.height).coerceAtMost(1f)
+                    val targetWidth = (frame.width * scale).toInt().coerceAtLeast(1)
+                    val targetHeight = (frame.height * scale).toInt().coerceAtLeast(1)
+                    val scaled = Bitmap.createScaledBitmap(frame, targetWidth, targetHeight, true)
                     if (scaled !== frame) frame.recycle()
-                    extracted += scaled.copy(Bitmap.Config.ARGB_8888, true)
-                    scaled.recycle()
+                    val sheet = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
+                    Canvas(sheet).drawBitmap(
+                        scaled,
+                        (480 - targetWidth) / 2f,
+                        (480 - targetHeight) / 2f,
+                        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                    )
+                    if (scaled !== sheet && !scaled.isRecycled) scaled.recycle()
+                    extracted += sheet
                 }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this, "No se pudo leer el vídeo: ${e.message}", Toast.LENGTH_LONG).show() }
