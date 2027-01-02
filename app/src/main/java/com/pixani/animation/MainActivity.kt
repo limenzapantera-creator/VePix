@@ -1291,6 +1291,8 @@ class MainActivity : Activity() {
         val durations = frameDurations.toList()
         val savedActiveIndices = activeLayerIndices.toList()
         val projectFps = fps
+        val projectWidth = canvasWidth
+        val projectHeight = canvasHeight
         val savedOnion = onion
         val previousAlpha = onionPreviousAlpha
         val nextAlpha = onionNextAlpha
@@ -1300,7 +1302,7 @@ class MainActivity : Activity() {
                 contentResolver.openOutputStream(uri)?.use { output ->
                     ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                         val metadata = StringBuilder()
-                        metadata.append("PIXANI3\nFPS=$projectFps\nWIDTH=$canvasWidth\nHEIGHT=$canvasHeight\nFRAME_COUNT=${layers.size}\n")
+                        metadata.append("PIXANI3\nFPS=$projectFps\nWIDTH=$projectWidth\nHEIGHT=$projectHeight\nFRAME_COUNT=${layers.size}\n")
                         metadata.append("DURATIONS=${durations.joinToString(",")}\n")
                         metadata.append("ONION=${if (savedOnion) 1 else 0}\nONION_PREV=$previousAlpha\nONION_NEXT=$nextAlpha\nLAYERS=1\n")
                         layers.forEachIndexed { frameIndex, frameLayersSnapshot ->
@@ -1319,7 +1321,7 @@ class MainActivity : Activity() {
                                 if (!layer.bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)) throw IllegalStateException("No se pudo codificar una capa")
                                 zip.closeEntry()
                             }
-                            val composite = composeLayers(frameLayersSnapshot, canvasWidth, canvasHeight)
+                            val composite = composeLayers(frameLayersSnapshot, projectWidth, projectHeight)
                             composites += composite
                             zip.putNextEntry(ZipEntry("frames/${frameIndex.toString().padStart(5, '0')}.png"))
                             if (!composite.compress(Bitmap.CompressFormat.PNG, 100, zip)) throw IllegalStateException("No se pudo codificar un fotograma")
@@ -2059,29 +2061,40 @@ class MainActivity : Activity() {
             }
         })
 
+        private fun canvasDisplaySize(): Pair<Float, Float> {
+            val available = (min(width, height).toFloat() - dp(12)).coerceAtLeast(1f)
+            val aspect = canvasWidth.toFloat() / canvasHeight.toFloat()
+            return if (aspect >= 1f) available to (available / aspect) else (available * aspect) to available
+        }
+
         private fun clampPan() {
-            val side = min(width, height).toFloat() - dp(12)
-            val limit = (side * (zoom - 1f) / 2f).coerceAtLeast(0f)
-            panX = panX.coerceIn(-limit, limit)
-            panY = panY.coerceIn(-limit, limit)
+            val (baseWidth, baseHeight) = canvasDisplaySize()
+            val limitX = (baseWidth * (zoom - 1f) / 2f).coerceAtLeast(0f)
+            val limitY = (baseHeight * (zoom - 1f) / 2f).coerceAtLeast(0f)
+            panX = panX.coerceIn(-limitX, limitX)
+            panY = panY.coerceIn(-limitY, limitY)
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val side = min(width, height).toFloat() - dp(12)
-            val left = (width - side) / 2f
-            val top = (height - side) / 2f
-            val scaled = side * zoom
-            val dest = RectF(left + panX - (scaled - side) / 2f, top + panY - (scaled - side) / 2f, left + panX + (scaled + side) / 2f, top + panY + (scaled + side) / 2f)
+            val (baseWidth, baseHeight) = canvasDisplaySize()
+            val scaledWidth = baseWidth * zoom
+            val scaledHeight = baseHeight * zoom
+            val dest = RectF(
+                (width - scaledWidth) / 2f + panX,
+                (height - scaledHeight) / 2f + panY,
+                (width + scaledWidth) / 2f + panX,
+                (height + scaledHeight) / 2f + panY
+            )
             val cell = dp(14).toFloat()
-            var y = top
+            var y = dest.top
             var row = 0
-            while (y < top + side) {
-                var x = left
+            while (y < dest.bottom) {
+                var x = dest.left
                 var col = 0
-                while (x < left + side) {
+                while (x < dest.right) {
                     checker.color = if ((row + col) % 2 == 0) Color.rgb(238,238,238) else Color.rgb(205,205,205)
-                    canvas.drawRect(x, y, min(x + cell, left + side), min(y + cell, top + side), checker)
+                    canvas.drawRect(x, y, min(x + cell, dest.right), min(y + cell, dest.bottom), checker)
                     x += cell; col++
                 }
                 y += cell; row++
@@ -2159,17 +2172,16 @@ class MainActivity : Activity() {
                 return true
             }
             if (event.actionMasked == MotionEvent.ACTION_POINTER_UP) return true
-            val side = min(width, height).toFloat() - dp(12)
-            val left = (width - side) / 2f
-            val top = (height - side) / 2f
-            val scaledSide = side * zoom
-            val canvasLeft = left + panX - (scaledSide - side) / 2f
-            val canvasTop = top + panY - (scaledSide - side) / 2f
-            val x = ((event.x - canvasLeft) / scaledSide * frames[current].width).coerceIn(0f, frames[current].width.toFloat())
-            val y = ((event.y - canvasTop) / scaledSide * frames[current].height).coerceIn(0f, frames[current].height.toFloat())
+            val (baseWidth, baseHeight) = canvasDisplaySize()
+            val scaledWidth = baseWidth * zoom
+            val scaledHeight = baseHeight * zoom
+            val canvasLeft = (width - scaledWidth) / 2f + panX
+            val canvasTop = (height - scaledHeight) / 2f + panY
+            val x = ((event.x - canvasLeft) / scaledWidth * frames[current].width).coerceIn(0f, frames[current].width.toFloat())
+            val y = ((event.y - canvasTop) / scaledHeight * frames[current].height).coerceIn(0f, frames[current].height.toFloat())
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    if (event.x < canvasLeft || event.x > canvasLeft + scaledSide || event.y < canvasTop || event.y > canvasTop + scaledSide) return false
+                    if (event.x < canvasLeft || event.x > canvasLeft + scaledWidth || event.y < canvasTop || event.y > canvasTop + scaledHeight) return false
                     if (toolMode != 6 && toolMode != 5 && toolMode != 7 && !pushUndoSnapshot()) return true
                     lastX = x; lastY = y; startX = x; startY = y; lastTouchX = event.x; lastTouchY = event.y; drawing = true
                     if (toolMode == 6) return true
