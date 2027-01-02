@@ -406,6 +406,7 @@ class MainActivity : Activity() {
         val red = SeekBar(this).apply { max = 255; progress = Color.red(brushColor) }
         val green = SeekBar(this).apply { max = 255; progress = Color.green(brushColor) }
         val blue = SeekBar(this).apply { max = 255; progress = Color.blue(brushColor) }
+        val alpha = SeekBar(this).apply { max = 255; progress = Color.alpha(brushColor) }
         val preview = View(this).apply { setBackgroundColor(brushColor) }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -416,16 +417,19 @@ class MainActivity : Activity() {
             addView(green)
             addView(TextView(this@MainActivity).apply { text = "Azul"; setTextColor(Color.WHITE) })
             addView(blue)
+            addView(TextView(this@MainActivity).apply { text = "Opacidad"; setTextColor(Color.WHITE) })
+            addView(alpha)
             addView(preview, LinearLayout.LayoutParams(-1, dp(42)))
         }
-        val update = { preview.setBackgroundColor(Color.rgb(red.progress, green.progress, blue.progress)) }
+        val update = { preview.setBackgroundColor(Color.argb(alpha.progress, red.progress, green.progress, blue.progress)) }
         red.setOnSeekBarChangeListener(simpleSeekListener { update() })
         green.setOnSeekBarChangeListener(simpleSeekListener { update() })
         blue.setOnSeekBarChangeListener(simpleSeekListener { update() })
+        alpha.setOnSeekBarChangeListener(simpleSeekListener { update() })
         AlertDialog.Builder(this).setTitle("Color personalizado RGB")
             .setView(panel)
             .setPositiveButton("Usar color") { _, _ ->
-                brushColor = Color.rgb(red.progress, green.progress, blue.progress)
+                brushColor = Color.argb(alpha.progress, red.progress, green.progress, blue.progress)
                 eraser = false
                 toolMode = 0
             }.setNegativeButton("Cancelar", null).show()
