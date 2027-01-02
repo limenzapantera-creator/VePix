@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.*
 import java.io.BufferedOutputStream
@@ -34,6 +35,12 @@ class MainActivity : Activity() {
     private var brushWidth = 7f
     private var fps = 12
     private var onion = true
+    private var showRuler = true
+    private var showGrid = false
+    private var eraser = false
+    private var zoom = 1f
+    private var panX = 0f
+    private var panY = 0f
     private var playing = false
     private val handler = Handler(Looper.getMainLooper())
     private val player = object : Runnable {
@@ -86,7 +93,10 @@ class MainActivity : Activity() {
 
         val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         tools.addView(button("Deshacer") { undoStroke() })
-        tools.addView(button("Pincel") { showBrushOptions() })
+        tools.addView(button("Pincel") { eraser = false; showBrushOptions() })
+        tools.addView(button("Borrador") { eraser = true })
+        tools.addView(button("Regla") { showRuler = !showRuler; refresh() })
+        tools.addView(button("Cuadrícula") { showGrid = !showGrid; refresh() })
         tools.addView(button(if (onion) "Papel cebolla ✓" else "Papel cebolla") {
             onion = !onion; refresh()
         })
@@ -375,13 +385,21 @@ class MainActivity : Activity() {
         private var drawing = false
         private val checker = Paint()
         private val canvasPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val scaleDetector = ScaleGestureDetector(this@MainActivity, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                zoom = (zoom * detector.scaleFactor).coerceIn(1f, 4f)
+                invalidate()
+                return true
+            }
+        })
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val side = min(width, height).toFloat() - dp(12)
             val left = (width - side) / 2f
             val top = (height - side) / 2f
-            val dest = RectF(left, top, left + side, top + side)
+            val scaled = side * zoom
+            val dest = RectF(left + panX - (scaled - side) / 2f, top + panY - (scaled - side) / 2f, left + panX + (scaled + side) / 2f, top + panY + (scaled + side) / 2f)
             val cell = dp(14).toFloat()
             var y = top
             var row = 0
@@ -401,15 +419,34 @@ class MainActivity : Activity() {
             }
             canvasPaint.alpha = 255
             canvas.drawBitmap(frames[current], null, dest, canvasPaint)
+            if (showGrid) {
+                val gp = Paint().apply { color = 0x55777777; strokeWidth = 1f }
+                for (i in 1 until 16) {
+                    val gx = dest.left + dest.width() * i / 16f
+                    val gy = dest.top + dest.height() * i / 16f
+                    canvas.drawLine(gx, dest.top, gx, dest.bottom, gp)
+                    canvas.drawLine(dest.left, gy, dest.right, gy, gp)
+                }
+            }
+            if (showRuler) {
+                val rp = Paint().apply { color = Color.WHITE; textSize = dp(10).toFloat(); strokeWidth = 1f }
+                for (i in 0..10) {
+                    val rx = dest.left + dest.width() * i / 10f
+                    canvas.drawLine(rx, dest.top - dp(5), rx, dest.top, rp)
+                    canvas.drawText((i * 10).toString(), rx, dest.top - dp(8), rp)
+                }
+            }
             canvas.drawRect(dest, Paint().apply { color = Color.DKGRAY; style = Paint.Style.STROKE; strokeWidth = dp(1).toFloat() })
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
+            scaleDetector.onTouchEvent(event)
+            if (event.pointerCount > 1) return true
             val side = min(width, height).toFloat() - dp(12)
             val left = (width - side) / 2f
             val top = (height - side) / 2f
-            val x = ((event.x - left) / side * frames[current].width).coerceIn(0f, frames[current].width.toFloat())
-            val y = ((event.y - top) / side * frames[current].height).coerceIn(0f, frames[current].height.toFloat())
+            val x = ((event.x - left - panX + (side * zoom - side) / 2f) / (side * zoom) * frames[current].width).coerceIn(0f, frames[current].width.toFloat())
+            val y = ((event.y - top - panY + (side * zoom - side) / 2f) / (side * zoom) * frames[current].height).coerceIn(0f, frames[current].height.toFloat())
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     if (event.x < left || event.x > left + side || event.y < top || event.y > top + side) return false
@@ -420,7 +457,7 @@ class MainActivity : Activity() {
                 }
                 MotionEvent.ACTION_MOVE -> if (drawing) {
                     val c = Canvas(frames[current])
-                    paint.color = brushColor; paint.strokeWidth = brushWidth
+                    paint.color = if (eraser) Color.TRANSPARENT else brushColor; paint.xfermode = if (eraser) PorterDuffXfermode(PorterDuff.Mode.CLEAR) else null; paint.strokeWidth = brushWidth
                     c.drawLine(lastX, lastY, x, y, paint)
                     lastX = x; lastY = y; invalidate()
                     return true
