@@ -232,19 +232,20 @@ class MainActivity : Activity() {
         val pixels = IntArray(w * h)
         bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
         val stack = java.util.ArrayDeque<Int>()
-        stack.add(sy * w + sx)
-        var changed = 0
-        while (stack.isNotEmpty() && changed < pixels.size) {
+        val queued = BooleanArray(pixels.size)
+        val start = sy * w + sx
+        stack.add(start)
+        queued[start] = true
+        while (stack.isNotEmpty()) {
             val pos = stack.removeLast()
             if (pixels[pos] != target) continue
             pixels[pos] = color
-            changed++
             val x = pos % w
             val y = pos / w
-            if (x > 0 && pixels[pos - 1] == target) stack.add(pos - 1)
-            if (x < w - 1 && pixels[pos + 1] == target) stack.add(pos + 1)
-            if (y > 0 && pixels[pos - w] == target) stack.add(pos - w)
-            if (y < h - 1 && pixels[pos + w] == target) stack.add(pos + w)
+            if (x > 0 && !queued[pos - 1] && pixels[pos - 1] == target) { stack.add(pos - 1); queued[pos - 1] = true }
+            if (x < w - 1 && !queued[pos + 1] && pixels[pos + 1] == target) { stack.add(pos + 1); queued[pos + 1] = true }
+            if (y > 0 && !queued[pos - w] && pixels[pos - w] == target) { stack.add(pos - w); queued[pos - w] = true }
+            if (y < h - 1 && !queued[pos + w] && pixels[pos + w] == target) { stack.add(pos + w); queued[pos + w] = true }
         }
         bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
     }
