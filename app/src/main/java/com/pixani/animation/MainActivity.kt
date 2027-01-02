@@ -285,7 +285,12 @@ class MainActivity : Activity() {
 
     private fun togglePlayback() {
         playing = !playing
-        if (playing) handler.post(player) else handler.removeCallbacks(player)
+        if (playing) {
+            handler.removeCallbacks(player)
+            handler.postDelayed(player, frameDurations.getOrElse(current) { 1000 / fps }.toLong().coerceIn(16L, 10000L))
+        } else {
+            handler.removeCallbacks(player)
+        }
         refresh()
     }
 
