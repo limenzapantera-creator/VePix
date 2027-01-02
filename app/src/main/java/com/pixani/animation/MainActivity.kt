@@ -2350,6 +2350,7 @@ class MainActivity : Activity() {
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     if (event.x < canvasLeft || event.x > canvasLeft + scaledWidth || event.y < canvasTop || event.y > canvasTop + scaledHeight) return false
+                    if (toolMode != 7 && selectionRect != null) finishSelectionForFrameChange()
                     if (toolMode != 6 && toolMode != 5 && toolMode != 7 && !pushUndoSnapshot()) return true
                     lastX = x; lastY = y; startX = x; startY = y; lastTouchX = event.x; lastTouchY = event.y; drawing = true
                     if (toolMode == 6) return true
