@@ -1609,6 +1609,8 @@ class MainActivity : Activity() {
                         frameDurations.addAll(frames.indices.map { loadedDurations.getOrNull(it) ?: (1000 / loadedFps.coerceIn(1, 30)) })
                         fps = loadedFps.coerceIn(1, 30)
                         current = 0
+                        // Never let an autosave from the previously opened project replace this one on next launch.
+                        autosaveFile().delete()
                         refresh()
                         Toast.makeText(this, "Proyecto abierto: ${frames.size} cuadros · capas conservadas", Toast.LENGTH_LONG).show()
                     } else Toast.makeText(this, "Archivo PixAni no válido", Toast.LENGTH_LONG).show()
