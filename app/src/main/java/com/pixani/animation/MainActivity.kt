@@ -113,6 +113,7 @@ class MainActivity : Activity() {
         tools.addView(button(if (symmetry) "Simetría ✓" else "Simetría") { symmetry = !symmetry; refresh() })
         tools.addView(button("Limpiar") { clearCurrentFrame() })
         tools.addView(button("Color") { showColorDialog() })
+        tools.addView(button("RGB") { showRgbDialog() })
         tools.addView(button("Transformar") { showTransformDialog() })
         tools.addView(button("Mover vista") { toolMode = 6; eraser = false })
         tools.addView(button("Ajustar zoom") { zoom = 1f; panX = 0f; panY = 0f; refresh() })
@@ -375,6 +376,41 @@ class MainActivity : Activity() {
         val names = arrayOf("Negro","Blanco","Rojo","Naranja","Amarillo","Verde","Cian","Azul","Magenta","Marrón","Gris","Rosa")
         AlertDialog.Builder(this).setTitle("Paleta digital").setItems(names) { _, i -> brushColor = colors[i]; eraser = false; toolMode = 0 }.setNegativeButton("Cerrar", null).show()
     }
+    private fun showRgbDialog() {
+        val red = SeekBar(this).apply { max = 255; progress = Color.red(brushColor) }
+        val green = SeekBar(this).apply { max = 255; progress = Color.green(brushColor) }
+        val blue = SeekBar(this).apply { max = 255; progress = Color.blue(brushColor) }
+        val preview = View(this).apply { setBackgroundColor(brushColor) }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            addView(TextView(this@MainActivity).apply { text = "Rojo"; setTextColor(Color.WHITE) })
+            addView(red)
+            addView(TextView(this@MainActivity).apply { text = "Verde"; setTextColor(Color.WHITE) })
+            addView(green)
+            addView(TextView(this@MainActivity).apply { text = "Azul"; setTextColor(Color.WHITE) })
+            addView(blue)
+            addView(preview, LinearLayout.LayoutParams(-1, dp(42)))
+        }
+        val update = { preview.setBackgroundColor(Color.rgb(red.progress, green.progress, blue.progress)) }
+        red.setOnSeekBarChangeListener(simpleSeekListener { update() })
+        green.setOnSeekBarChangeListener(simpleSeekListener { update() })
+        blue.setOnSeekBarChangeListener(simpleSeekListener { update() })
+        AlertDialog.Builder(this).setTitle("Color personalizado RGB")
+            .setView(panel)
+            .setPositiveButton("Usar color") { _, _ ->
+                brushColor = Color.rgb(red.progress, green.progress, blue.progress)
+                eraser = false
+                toolMode = 0
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun simpleSeekListener(onChange: () -> Unit) = object : SeekBar.OnSeekBarChangeListener {
+        override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { onChange() }
+        override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+        override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+    }
+
     private fun showBrushOptions() {
         val colors = intArrayOf(Color.BLACK, Color.WHITE, Color.RED, Color.rgb(255, 145, 0),
             Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA)
