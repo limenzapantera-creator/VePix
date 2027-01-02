@@ -962,7 +962,7 @@ class MainActivity : Activity() {
                         val c = Canvas(frames[current])
                         paint.color = if (eraser) Color.TRANSPARENT else brushColor
                         paint.xfermode = if (eraser) PorterDuffXfermode(PorterDuff.Mode.CLEAR) else null
-                        paint.strokeWidth = brushWidth
+                        paint.strokeWidth = brushWidth * event.pressure.coerceIn(0.25f, 1.5f)
                         c.drawLine(lastX, lastY, x, y, paint)
                         if (symmetry) c.drawLine(frames[current].width - lastX, lastY, frames[current].width - x, y, paint)
                         lastX = x; lastY = y
@@ -972,7 +972,13 @@ class MainActivity : Activity() {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (drawing && event.action == MotionEvent.ACTION_UP && toolMode != 0 && toolMode != 6) {
-                        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = brushColor; style = Paint.Style.STROKE; strokeWidth = brushWidth }
+                        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = brushColor
+                            style = Paint.Style.STROKE
+                            strokeWidth = brushWidth * event.pressure.coerceIn(0.25f, 1.5f)
+                            strokeCap = Paint.Cap.ROUND
+                            strokeJoin = Paint.Join.ROUND
+                        }
                         val target = Canvas(frames[current])
                         when (toolMode) {
                             1 -> {
