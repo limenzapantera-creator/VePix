@@ -594,7 +594,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 setPadding(dp(3), dp(2), dp(3), dp(2))
                 setBackgroundColor(if (index == current) Color.rgb(75, 48, 125) else Color.TRANSPARENT)
-                setOnClickListener { if (index != current) finishSelectionForFrameChange(); current = index; clearHistory(); refresh() }
+                setOnClickListener { finishSelectionForFrameChange(); current = index; clearHistory(); refresh() }
             }
             val preview = ImageView(this).apply {
                 setImageBitmap(composeThumbnail(index))
