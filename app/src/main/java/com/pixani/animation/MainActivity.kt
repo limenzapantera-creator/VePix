@@ -1252,7 +1252,7 @@ class MainActivity : Activity() {
                                             if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120) savedActiveIndices[frameIndex] = layerIndex.coerceIn(0, 11)
                                         }
                                     }
-                                metadata.lineSequence().filter { it.startsWith("LAYER=") }.forEach { line ->
+                                    metadata.lineSequence().filter { it.startsWith("LAYER=") }.forEach { line ->
                                         val parts = line.removePrefix("LAYER=").split(",", limit = 5)
                                         if (parts.size == 5) {
                                             val frameIndex = parts[0].toIntOrNull()
