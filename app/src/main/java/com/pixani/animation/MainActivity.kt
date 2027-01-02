@@ -2054,7 +2054,9 @@ class MainActivity : Activity() {
                 val planar = colorFormat == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
                 val flexible = colorFormat == flexibleFormat
                 format.setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat)
-                format.setInteger(MediaFormat.KEY_BIT_RATE, 2_500_000)
+                val targetBitrate = (bitmaps[0].width.toLong() * bitmaps[0].height * exportFps * 0.16)
+                    .toLong().coerceIn(450_000L, 6_000_000L).toInt()
+                format.setInteger(MediaFormat.KEY_BIT_RATE, targetBitrate)
                 format.setInteger(MediaFormat.KEY_FRAME_RATE, exportFps)
                 format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
                 candidate.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
