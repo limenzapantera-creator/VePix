@@ -115,6 +115,13 @@ class MainActivity : Activity() {
         return required <= (available * budgetFraction).toLong()
     }
 
+    private fun hasLayerLoadBudget(layerCount: Int, width: Int, height: Int): Boolean {
+        val runtime = Runtime.getRuntime()
+        val available = (runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()).coerceAtLeast(0L)
+        val required = layerCount.toLong() * width.toLong() * height.toLong() * 4L
+        return required <= (available * 0.35).toLong()
+    }
+
     private fun activeLayer(): PixLayer {
         ensureLayerState()
         return frameLayers[current][activeLayerIndices[current]]
@@ -1452,6 +1459,9 @@ class MainActivity : Activity() {
                                             }
                                         }
                                     }
+                                    if (containsLayers && !hasLayerLoadBudget(layerMetadata.size, loadedWidth, loadedHeight)) {
+                                        throw IllegalArgumentException("Este proyecto tiene demasiadas capas para la memoria disponible")
+                                    }
                                 }
                                 entry.name.startsWith("layers/") && entry.name.endsWith(".png") -> {
                                     val parts = entry.name.split("/")
@@ -1687,6 +1697,9 @@ class MainActivity : Activity() {
                                             layerMetadata[frameIndex to layerIndex] = Triple(parts[4].take(32).ifBlank { "Capa ${layerIndex + 1}" }, parts[2] == "1", parts[3].toIntOrNull()?.coerceIn(0, 255) ?: 255)
                                         }
                                     }
+                                }
+                                if (containsLayers && !hasLayerLoadBudget(layerMetadata.size, restoredWidth, restoredHeight)) {
+                                    throw IllegalArgumentException("El autoguardado tiene demasiadas capas para la memoria disponible")
                                 }
                             }
                             entry.name.startsWith("layers/") && entry.name.endsWith(".png") -> {
