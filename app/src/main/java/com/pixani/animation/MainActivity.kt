@@ -769,8 +769,11 @@ class MainActivity : Activity() {
             try {
                 retriever.setDataSource(this, uri)
                 val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                val intervalUs = if (duration > 0L) max(125_000L, (duration * 1000L) / 60L) else 250_000L
-                val count = min(60, max(1, ((duration * 1000L) / intervalUs).toInt().coerceAtLeast(1)))
+                // Older Android releases cannot ask MediaMetadataRetriever for a scaled frame.
+                // Restrict their extraction count to reduce peak memory on modest devices.
+                val extractionLimit = if (Build.VERSION.SDK_INT >= 27) 60 else 12
+                val intervalUs = if (duration > 0L) max(125_000L, (duration * 1000L) / extractionLimit) else 250_000L
+                val count = min(extractionLimit, max(1, ((duration * 1000L) / intervalUs).toInt().coerceAtLeast(1)))
                 for (i in 0 until count) {
                     val frame = if (Build.VERSION.SDK_INT >= 27) {
                         retriever.getScaledFrameAtTime(i * intervalUs, MediaMetadataRetriever.OPTION_CLOSEST, 320, 320)
@@ -791,6 +794,12 @@ class MainActivity : Activity() {
                     )
                     if (scaled !== sheet && !scaled.isRecycled) scaled.recycle()
                     extracted += sheet
+                }
+            } catch (e: OutOfMemoryError) {
+                extracted.forEach { if (!it.isRecycled) it.recycle() }
+                extracted.clear()
+                runOnUiThread {
+                    Toast.makeText(this, "El vídeo supera la memoria disponible. Prueba con un clip más corto.", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this, "No se pudo leer el vídeo: ${e.message}", Toast.LENGTH_LONG).show() }
