@@ -140,6 +140,7 @@ class MainActivity : Activity() {
         tools.addView(button(if (onion) "Papel cebolla ✓" else "Papel cebolla") {
             onion = !onion; refresh()
         })
+        tools.addView(button("Ajustes cebolla") { showOnionSettings() })
         val toolScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(tools)
