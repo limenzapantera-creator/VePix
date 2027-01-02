@@ -5,6 +5,10 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.*
 import android.media.MediaMetadataRetriever
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Bundle
 import android.os.Build
@@ -21,6 +25,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import java.util.zip.ZipInputStream
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.min
 
@@ -434,6 +439,7 @@ class MainActivity : Activity() {
         controls.addView(button("FPS +") { fps = (fps + 1).coerceAtMost(30); refresh() })
         controls.addView(button("Exportar ZIP") { exportFrames() })
         controls.addView(button("Hoja PNG") { exportSpriteSheet() })
+        controls.addView(button("Exportar MP4") { exportMp4() })
         val controlScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(controls)
@@ -1084,6 +1090,7 @@ class MainActivity : Activity() {
         if (requestCode == 44 && resultCode == RESULT_OK && data?.data != null) readProject(data.data!!)
         if (requestCode == 45 && resultCode == RESULT_OK && data?.data != null) importImage(data.data!!)
         if (requestCode == 46 && resultCode == RESULT_OK && data?.data != null) writeSpriteSheet(data.data!!)
+        if (requestCode == 47 && resultCode == RESULT_OK && data?.data != null) writeMp4(data.data!!)
     }
 
     private fun importVideo(uri: Uri) {
@@ -1663,6 +1670,169 @@ class MainActivity : Activity() {
             putExtra(Intent.EXTRA_TITLE, "PixAni_hoja.png")
         }
         startActivityForResult(intent, 46)
+    }
+
+    private fun exportMp4() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "video/mp4"
+            putExtra(Intent.EXTRA_TITLE, "PixAni_animacion.mp4")
+        }
+        startActivityForResult(intent, 47)
+    }
+
+    private fun bitmapToYuv420(bitmap: Bitmap, planar: Boolean): ByteArray {
+        val width = bitmap.width
+        val height = bitmap.height
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        val frameSize = width * height
+        val quarter = frameSize / 4
+        val output = ByteArray(frameSize + quarter * 2)
+        var uIndex = frameSize
+        var vIndex = frameSize + quarter
+        var interleavedIndex = frameSize
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val color = pixels[y * width + x]
+                val red = Color.red(color)
+                val green = Color.green(color)
+                val blue = Color.blue(color)
+                output[y * width + x] = (((66 * red + 129 * green + 25 * blue + 128) shr 8) + 16).coerceIn(0, 255).toByte()
+                if (y % 2 == 0 && x % 2 == 0) {
+                    val u = (((-38 * red - 74 * green + 112 * blue + 128) shr 8) + 128).coerceIn(0, 255).toByte()
+                    val v = (((112 * red - 94 * green - 18 * blue + 128) shr 8) + 128).coerceIn(0, 255).toByte()
+                    if (planar) {
+                        output[uIndex++] = u
+                        output[vIndex++] = v
+                    } else {
+                        output[interleavedIndex++] = u
+                        output[interleavedIndex++] = v
+                    }
+                }
+            }
+        }
+        return output
+    }
+
+    private fun writeMp4(uri: Uri) {
+        val snapshot = try { snapshotFrames() } catch (e: Exception) {
+            Toast.makeText(this, "No se pudo preparar el vídeo: \${e.message}", Toast.LENGTH_LONG).show()
+            return
+        }
+        val bitmaps = snapshot.first
+        val durations = snapshot.second
+        val exportFps = fps.coerceIn(1, 30)
+        Toast.makeText(this, "Codificando vídeo MP4…", Toast.LENGTH_SHORT).show()
+        Thread {
+            val temporary = java.io.File(cacheDir, "pixani_export_\${System.currentTimeMillis()}.mp4")
+            var encoder: MediaCodec? = null
+            var muxer: MediaMuxer? = null
+            var muxerStarted = false
+            try {
+                val format = MediaFormat.createVideoFormat("video/avc", bitmaps[0].width, bitmaps[0].height)
+                val candidate = MediaCodec.createEncoderByType("video/avc")
+                encoder = candidate
+                val supported = candidate.codecInfo.getCapabilitiesForType("video/avc").colorFormats
+                val colorFormat = when {
+                    supported.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar) ->
+                        MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
+                    supported.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar) ->
+                        MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
+                    else -> throw IllegalStateException("Este dispositivo no ofrece un formato YUV compatible para MP4")
+                }
+                val planar = colorFormat == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
+                format.setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat)
+                format.setInteger(MediaFormat.KEY_BIT_RATE, 2_500_000)
+                format.setInteger(MediaFormat.KEY_FRAME_RATE, exportFps)
+                format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+                candidate.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                candidate.start()
+                muxer = MediaMuxer(temporary.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                val info = MediaCodec.BufferInfo()
+                var trackIndex = -1
+
+                fun drain(endOfStream: Boolean) {
+                    var finished = false
+                    var idleCount = 0
+                    while (!finished) {
+                        val outputIndex = candidate.dequeueOutputBuffer(info, 10_000)
+                        when {
+                            outputIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                                if (!endOfStream) return
+                                idleCount++
+                                if (idleCount > 100) throw IllegalStateException("El codificador no terminó el vídeo")
+                            }
+                            outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                                if (muxerStarted) throw IllegalStateException("El codificador cambió el formato más de una vez")
+                                trackIndex = muxer!!.addTrack(candidate.outputFormat)
+                                muxer!!.start()
+                                muxerStarted = true
+                            }
+                            outputIndex == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED -> Unit
+                            outputIndex >= 0 -> {
+                                val encoded = candidate.getOutputBuffer(outputIndex)
+                                    ?: throw IllegalStateException("No se pudo leer un bloque de vídeo")
+                                if ((info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) info.size = 0
+                                if (info.size > 0) {
+                                    if (!muxerStarted || trackIndex < 0) throw IllegalStateException("El codificador no entregó la cabecera MP4")
+                                    encoded.position(info.offset)
+                                    encoded.limit(info.offset + info.size)
+                                    muxer!!.writeSampleData(trackIndex, encoded, info)
+                                }
+                                finished = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+                                candidate.releaseOutputBuffer(outputIndex, false)
+                            }
+                        }
+                    }
+                }
+
+                var presentationTimeUs = 0L
+                bitmaps.forEachIndexed { index, bitmap ->
+                    var inputIndex = candidate.dequeueInputBuffer(10_000)
+                    var waits = 0
+                    while (inputIndex < 0 && waits++ < 100) {
+                        drain(false)
+                        inputIndex = candidate.dequeueInputBuffer(10_000)
+                    }
+                    if (inputIndex < 0) throw IllegalStateException("El codificador no aceptó el fotograma \${index + 1}")
+                    val input = candidate.getInputBuffer(inputIndex)
+                        ?: throw IllegalStateException("No se pudo reservar memoria de entrada")
+                    input.clear()
+                    val yuv = bitmapToYuv420(bitmap, planar)
+                    if (input.remaining() < yuv.size) throw IllegalStateException("El codificador reservó un búfer demasiado pequeño")
+                    input.put(yuv)
+                    candidate.queueInputBuffer(inputIndex, 0, yuv.size, presentationTimeUs, 0)
+                    presentationTimeUs += durations.getOrElse(index) { 1000 / exportFps }.coerceIn(16, 10000) * 1000L
+                    drain(false)
+                }
+                var eosInput = candidate.dequeueInputBuffer(10_000)
+                var eosWaits = 0
+                while (eosInput < 0 && eosWaits++ < 100) {
+                    drain(false)
+                    eosInput = candidate.dequeueInputBuffer(10_000)
+                }
+                if (eosInput < 0) throw IllegalStateException("No se pudo finalizar la entrada de vídeo")
+                candidate.queueInputBuffer(eosInput, 0, 0, presentationTimeUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                drain(true)
+                if (!muxerStarted) throw IllegalStateException("No se generó una pista de vídeo")
+                muxer!!.stop()
+                muxerStarted = false
+                contentResolver.openOutputStream(uri)?.use { output ->
+                    temporary.inputStream().use { input -> input.copyTo(output) }
+                } ?: throw IllegalStateException("No se pudo guardar el archivo MP4")
+                runOnUiThread { Toast.makeText(this, "Vídeo MP4 exportado correctamente", Toast.LENGTH_LONG).show() }
+            } catch (error: Exception) {
+                runOnUiThread { Toast.makeText(this, "No se pudo exportar MP4: \${error.message}", Toast.LENGTH_LONG).show() }
+            } finally {
+                try { if (muxerStarted) muxer?.stop() } catch (_: Exception) {}
+                try { muxer?.release() } catch (_: Exception) {}
+                try { encoder?.stop() } catch (_: Exception) {}
+                try { encoder?.release() } catch (_: Exception) {}
+                temporary.delete()
+                bitmaps.forEach { if (!it.isRecycled) it.recycle() }
+            }
+        }.start()
     }
 
     private fun writeSpriteSheet(uri: Uri) {
