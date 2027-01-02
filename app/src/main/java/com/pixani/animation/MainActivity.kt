@@ -801,6 +801,23 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    // Export workers must never read live timeline bitmaps: the user can keep drawing,
+    // changing frames or triggering undo while compression is running.
+    private fun snapshotFrames(): Pair<List<Bitmap>, List<Int>> {
+        val copies = mutableListOf<Bitmap>()
+        try {
+            frames.forEach { bitmap ->
+                if (bitmap.isRecycled) throw IllegalStateException("Fotograma no disponible")
+                copies += bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                    ?: throw IllegalStateException("No hay memoria para preparar la exportación")
+            }
+            return copies to frameDurations.toList()
+        } catch (error: Exception) {
+            copies.forEach { if (!it.isRecycled) it.recycle() }
+            throw error
+        }
+    }
+
     private fun exportFrames() {
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -820,16 +837,21 @@ class MainActivity : Activity() {
     }
 
     private fun writeSpriteSheet(uri: Uri) {
+        val snapshot = try { snapshotFrames() } catch (e: Exception) {
+            Toast.makeText(this, "No se pudo preparar la exportación: ${e.message}", Toast.LENGTH_LONG).show()
+            return
+        }
         Thread {
             var sheet: Bitmap? = null
+            val copies = snapshot.first
             try {
-                val columns = kotlin.math.ceil(kotlin.math.sqrt(frames.size.toDouble())).toInt().coerceAtLeast(1)
-                val rows = (frames.size + columns - 1) / columns
-                val cellSize = min(frames[0].width, min(4096 / columns, 4096 / rows)).coerceAtLeast(1)
+                val columns = kotlin.math.ceil(kotlin.math.sqrt(copies.size.toDouble())).toInt().coerceAtLeast(1)
+                val rows = (copies.size + columns - 1) / columns
+                val cellSize = min(copies[0].width, min(4096 / columns, 4096 / rows)).coerceAtLeast(1)
                 sheet = Bitmap.createBitmap(columns * cellSize, rows * cellSize, Bitmap.Config.ARGB_8888)
                 val target = Canvas(sheet!!)
                 val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-                frames.forEachIndexed { index, bitmap ->
+                copies.forEachIndexed { index, bitmap ->
                     val x = (index % columns) * cellSize
                     val y = (index / columns) * cellSize
                     target.drawBitmap(bitmap, null, Rect(x, y, x + cellSize, y + cellSize), cellPaint)
@@ -839,37 +861,43 @@ class MainActivity : Activity() {
                         throw IllegalStateException("No se pudo codificar la hoja PNG")
                     }
                 } ?: throw IllegalStateException("No se pudo abrir el destino")
-                runOnUiThread {
-                    Toast.makeText(this, "Hoja de sprites exportada: $columns × $rows", Toast.LENGTH_LONG).show()
-                }
+                runOnUiThread { Toast.makeText(this, "Hoja de sprites exportada: $columns × $rows", Toast.LENGTH_LONG).show() }
             } catch (e: Exception) {
-                runOnUiThread {
-                    Toast.makeText(this, "Error al exportar hoja: " + e.message, Toast.LENGTH_LONG).show()
-                }
+                runOnUiThread { Toast.makeText(this, "Error al exportar hoja: " + e.message, Toast.LENGTH_LONG).show() }
             } finally {
                 sheet?.let { if (!it.isRecycled) it.recycle() }
+                copies.forEach { if (!it.isRecycled) it.recycle() }
             }
         }.start()
     }
 
     private fun writeZip(uri: Uri) {
+        val snapshot = try { snapshotFrames() } catch (e: Exception) {
+            Toast.makeText(this, "No se pudo preparar la exportación: ${e.message}", Toast.LENGTH_LONG).show()
+            return
+        }
+        val copies = snapshot.first
+        val durations = snapshot.second
+        val exportFps = fps
         Thread {
             try {
                 contentResolver.openOutputStream(uri)?.use { output ->
                     ZipOutputStream(BufferedOutputStream(output)).use { zip ->
-                        frames.forEachIndexed { index, bitmap ->
+                        copies.forEachIndexed { index, bitmap ->
                             zip.putNextEntry(ZipEntry("frame_${(index + 1).toString().padStart(4, '0')}.png"))
                             bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)
                             zip.closeEntry()
                         }
                         zip.putNextEntry(ZipEntry("pixani.txt"))
-                        zip.write("PixAni frame sequence\nFPS=$fps\nFrames=${frames.size}\nWIDTH=${frames[0].width}\nHEIGHT=${frames[0].height}\nDURATIONS=${frameDurations.joinToString(",")}\n".toByteArray())
+                        zip.write("PixAni frame sequence\nFPS=$exportFps\nFrames=${copies.size}\nWIDTH=${copies[0].width}\nHEIGHT=${copies[0].height}\nDURATIONS=${durations.joinToString(",")}\n".toByteArray())
                         zip.closeEntry()
                     }
-                }
+                } ?: throw IllegalStateException("No se pudo abrir el destino")
                 runOnUiThread { Toast.makeText(this, "Fotogramas exportados en ZIP", Toast.LENGTH_LONG).show() }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this, "Error al exportar: ${e.message}", Toast.LENGTH_LONG).show() }
+            } finally {
+                copies.forEach { if (!it.isRecycled) it.recycle() }
             }
         }.start()
     }
