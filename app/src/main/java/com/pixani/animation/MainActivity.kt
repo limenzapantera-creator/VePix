@@ -155,7 +155,7 @@ class MainActivity : Activity() {
                 setTextColor(if (index == current) Color.WHITE else Color.LTGRAY)
                 setBackgroundColor(if (index == current) Color.rgb(91, 45, 183) else Color.TRANSPARENT)
                 setPadding(dp(10), dp(7), dp(10), dp(7))
-                setOnClickListener { current = index; undo.clear(); refresh() }
+                setOnClickListener { current = index; undo.clear(); redo.clear(); refresh() }
             }
             timeline.addView(item)
         }
@@ -163,19 +163,20 @@ class MainActivity : Activity() {
 
     private fun addFrame() {
         frames.add(current + 1, Bitmap.createBitmap(frames[current].width, frames[current].height, Bitmap.Config.ARGB_8888))
+        redo.clear()
         current++
         undo.clear(); refresh()
     }
 
     private fun duplicateFrame() {
         val copy = frames[current].copy(Bitmap.Config.ARGB_8888, true)
-        frames.add(current + 1, copy); current++
+        frames.add(current + 1, copy); current++; redo.clear()
         undo.clear(); refresh()
     }
 
     private fun deleteFrame() {
-        if (frames.size <= 1) { frames[0].eraseColor(Color.TRANSPARENT); undo.clear() }
-        else { frames.removeAt(current); current = current.coerceAtMost(frames.lastIndex) }
+        if (frames.size <= 1) { frames[0].eraseColor(Color.TRANSPARENT); undo.clear(); redo.clear() }
+        else { frames.removeAt(current).recycle(); current = current.coerceAtMost(frames.lastIndex) }
         undo.clear(); refresh()
     }
 
