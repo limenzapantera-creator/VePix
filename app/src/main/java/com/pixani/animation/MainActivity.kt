@@ -9,6 +9,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.media.Image
 import android.net.Uri
 import android.os.Bundle
 import android.os.Build
@@ -1894,6 +1895,53 @@ class MainActivity : Activity() {
         return output
     }
 
+    private fun fillFlexibleYuvImage(image: Image, bitmap: Bitmap) {
+        val width = bitmap.width
+        val height = bitmap.height
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        val planes = image.planes
+        if (planes.size < 3) throw IllegalStateException("El codificador no expuso tres planos YUV")
+        val yPlane = planes[0]
+        val uPlane = planes[1]
+        val vPlane = planes[2]
+        val yBuffer = yPlane.buffer
+        val uBuffer = uPlane.buffer
+        val vBuffer = vPlane.buffer
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val color = pixels[y * width + x]
+                val red = Color.red(color)
+                val green = Color.green(color)
+                val blue = Color.blue(color)
+                val value = (((66 * red + 129 * green + 25 * blue + 128) shr 8) + 16).coerceIn(0, 255)
+                yBuffer.put(y * yPlane.rowStride + x * yPlane.pixelStride, value.toByte())
+            }
+        }
+        for (y in 0 until height step 2) {
+            for (x in 0 until width step 2) {
+                var red = 0
+                var green = 0
+                var blue = 0
+                for (dy in 0..1) for (dx in 0..1) {
+                    val color = pixels[(y + dy) * width + x + dx]
+                    red += Color.red(color)
+                    green += Color.green(color)
+                    blue += Color.blue(color)
+                }
+                red /= 4
+                green /= 4
+                blue /= 4
+                val u = (((-38 * red - 74 * green + 112 * blue + 128) shr 8) + 128).coerceIn(0, 255)
+                val v = (((112 * red - 94 * green - 18 * blue + 128) shr 8) + 128).coerceIn(0, 255)
+                val chromaX = x / 2
+                val chromaY = y / 2
+                uBuffer.put(chromaY * uPlane.rowStride + chromaX * uPlane.pixelStride, u.toByte())
+                vBuffer.put(chromaY * vPlane.rowStride + chromaX * vPlane.pixelStride, v.toByte())
+            }
+        }
+    }
+
     private fun writeMp4(uri: Uri) {
         val snapshot = try { snapshotFrames() } catch (e: Exception) {
             Toast.makeText(this, "No se pudo preparar el vídeo: ${e.message}", Toast.LENGTH_LONG).show()
@@ -1913,14 +1961,17 @@ class MainActivity : Activity() {
                 val candidate = MediaCodec.createEncoderByType("video/avc")
                 encoder = candidate
                 val supported = candidate.codecInfo.getCapabilitiesForType("video/avc").colorFormats
+                val flexibleFormat = MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
                 val colorFormat = when {
                     supported.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar) ->
                         MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
                     supported.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar) ->
                         MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
+                    supported.contains(flexibleFormat) -> flexibleFormat
                     else -> throw IllegalStateException("Este dispositivo no ofrece un formato YUV compatible para MP4")
                 }
                 val planar = colorFormat == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
+                val flexible = colorFormat == flexibleFormat
                 format.setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat)
                 format.setInteger(MediaFormat.KEY_BIT_RATE, 2_500_000)
                 format.setInteger(MediaFormat.KEY_FRAME_RATE, exportFps)
@@ -1975,13 +2026,20 @@ class MainActivity : Activity() {
                         inputIndex = candidate.dequeueInputBuffer(10_000)
                     }
                     if (inputIndex < 0) throw IllegalStateException("El codificador no aceptó el fotograma ${index + 1}")
-                    val input = candidate.getInputBuffer(inputIndex)
-                        ?: throw IllegalStateException("No se pudo reservar memoria de entrada")
-                    input.clear()
-                    val yuv = bitmapToYuv420(bitmap, planar)
-                    if (input.remaining() < yuv.size) throw IllegalStateException("El codificador reservó un búfer demasiado pequeño")
-                    input.put(yuv)
-                    candidate.queueInputBuffer(inputIndex, 0, yuv.size, presentationTimeUs, 0)
+                    if (flexible) {
+                        val image = candidate.getInputImage(inputIndex)
+                            ?: throw IllegalStateException("No se pudo acceder a la imagen YUV del codificador")
+                        try { fillFlexibleYuvImage(image, bitmap) } finally { image.close() }
+                        candidate.queueInputBuffer(inputIndex, 0, 0, presentationTimeUs, 0)
+                    } else {
+                        val input = candidate.getInputBuffer(inputIndex)
+                            ?: throw IllegalStateException("No se pudo reservar memoria de entrada")
+                        input.clear()
+                        val yuv = bitmapToYuv420(bitmap, planar)
+                        if (input.remaining() < yuv.size) throw IllegalStateException("El codificador reservó un búfer demasiado pequeño")
+                        input.put(yuv)
+                        candidate.queueInputBuffer(inputIndex, 0, yuv.size, presentationTimeUs, 0)
+                    }
                     presentationTimeUs += durations.getOrElse(index) { 1000 / exportFps }.coerceIn(16, 10000) * 1000L
                     drain(false)
                 }
