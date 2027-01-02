@@ -1062,15 +1062,33 @@ class MainActivity : Activity() {
     private fun snapshotFrames(): Pair<List<Bitmap>, List<Int>> {
         commitSelectionMove()
         val copies = mutableListOf<Bitmap>()
+        // A full 120-frame snapshot is about 106 MiB at 480×480 ARGB_8888.
+        // Keep a conservative heap reserve so export/autosave cannot consume
+        // nearly all memory on entry-level Android devices.
+        val runtime = Runtime.getRuntime()
+        val availableHeap = (runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()).coerceAtLeast(0L)
+        val bytesPerFrame = frames.firstOrNull()?.let { it.width.toLong() * it.height.toLong() * 4L } ?: 0L
+        val estimatedBytes = bytesPerFrame * frames.size.toLong()
+        val safeBudget = (availableHeap * 0.35).toLong()
+        if (estimatedBytes > safeBudget) {
+            throw IllegalStateException(
+                "La exportación necesita aproximadamente ${estimatedBytes / (1024 * 1024)} MiB libres; " +
+                    "cierra otras apps o reduce la cantidad de fotogramas."
+            )
+        }
         try {
             frames.forEach { bitmap ->
                 if (bitmap.isRecycled) throw IllegalStateException("Fotograma no disponible")
-                copies += bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                val copy = bitmap.copy(Bitmap.Config.ARGB_8888, false)
                     ?: throw IllegalStateException("No hay memoria para preparar la exportación")
+                copies += copy
             }
             return copies to frameDurations.toList()
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             copies.forEach { if (!it.isRecycled) it.recycle() }
+            if (error is OutOfMemoryError) {
+                throw IllegalStateException("Memoria insuficiente para preparar la exportación. Reduce los fotogramas o cierra otras apps.")
+            }
             throw error
         }
     }
@@ -1162,7 +1180,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         playing = false
         handler.removeCallbacksAndMessages(null)
-        saveAutosave()
+        // onPause() already writes the autosave. Repeating the full ZIP snapshot
+        // here doubled peak memory and could freeze or crash low-memory devices.
         super.onDestroy()
     }
 
