@@ -2106,14 +2106,18 @@ class MainActivity : Activity() {
             try {
                 val columns = kotlin.math.ceil(kotlin.math.sqrt(copies.size.toDouble())).toInt().coerceAtLeast(1)
                 val rows = (copies.size + columns - 1) / columns
-                val cellSize = min(copies[0].width, min(4096 / columns, 4096 / rows)).coerceAtLeast(1)
-                sheet = Bitmap.createBitmap(columns * cellSize, rows * cellSize, Bitmap.Config.ARGB_8888)
+                val maxCellWidth = (4096 / columns).coerceAtLeast(1)
+                val maxCellHeight = (4096 / rows).coerceAtLeast(1)
+                val cellScale = min(maxCellWidth.toFloat() / copies[0].width, maxCellHeight.toFloat() / copies[0].height)
+                val cellWidth = (copies[0].width * cellScale).toInt().coerceAtLeast(1)
+                val cellHeight = (copies[0].height * cellScale).toInt().coerceAtLeast(1)
+                sheet = Bitmap.createBitmap(columns * cellWidth, rows * cellHeight, Bitmap.Config.ARGB_8888)
                 val target = Canvas(sheet!!)
                 val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
                 copies.forEachIndexed { index, bitmap ->
-                    val x = (index % columns) * cellSize
-                    val y = (index / columns) * cellSize
-                    target.drawBitmap(bitmap, null, Rect(x, y, x + cellSize, y + cellSize), cellPaint)
+                    val x = (index % columns) * cellWidth
+                    val y = (index / columns) * cellHeight
+                    target.drawBitmap(bitmap, null, Rect(x, y, x + cellWidth, y + cellHeight), cellPaint)
                 }
                 contentResolver.openOutputStream(uri)?.use { output ->
                     if (!sheet!!.compress(Bitmap.CompressFormat.PNG, 100, output)) {
