@@ -105,10 +105,15 @@ class MainActivity : Activity() {
         tools.addView(button("Regla") { showRuler = !showRuler; refresh() })
         tools.addView(button("Cuadrícula") { showGrid = !showGrid; refresh() })
         tools.addView(button("Color") { showColorDialog() })
+        tools.addView(button("Transformar") { showTransformDialog() })
         tools.addView(button(if (onion) "Papel cebolla ✓" else "Papel cebolla") {
             onion = !onion; refresh()
         })
-        root.addView(tools)
+        val toolScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(tools)
+        }
+        root.addView(toolScroll)
 
         canvasView = FrameCanvas()
         root.addView(canvasView, LinearLayout.LayoutParams(-1, 0, 1f).apply {
@@ -264,6 +269,27 @@ class MainActivity : Activity() {
             if (y < h - 1 && !queued[pos + w] && pixels[pos + w] == target) { stack.add(pos + w); queued[pos + w] = true }
         }
         bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
+    }
+
+    private fun showTransformDialog() {
+        val actions = arrayOf("Voltear horizontal", "Voltear vertical", "Girar 90°", "Girar 180°")
+        AlertDialog.Builder(this).setTitle("Transformar fotograma")
+            .setItems(actions) { _, which ->
+                pushUndoSnapshot()
+                val source = frames[current]
+                val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+                val matrix = Matrix()
+                when (which) {
+                    0 -> { matrix.setScale(-1f, 1f); matrix.postTranslate(source.width.toFloat(), 0f) }
+                    1 -> { matrix.setScale(1f, -1f); matrix.postTranslate(0f, source.height.toFloat()) }
+                    2 -> { matrix.setRotate(90f, source.width / 2f, source.height / 2f) }
+                    else -> { matrix.setRotate(180f, source.width / 2f, source.height / 2f) }
+                }
+                Canvas(output).drawBitmap(source, matrix, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                source.recycle()
+                frames[current] = output
+                refresh()
+            }.setNegativeButton("Cancelar", null).show()
     }
 
     private fun showColorDialog() {
