@@ -150,16 +150,28 @@ class MainActivity : Activity() {
         canvasView.invalidate()
         timeline.removeAllViews()
         frames.indices.forEach { index ->
-            val item = TextView(this).apply {
-                text = if (index == current) "【${index + 1}】" else " ${index + 1} "
-                textSize = 14f
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setTextColor(if (index == current) Color.WHITE else Color.LTGRAY)
-                setBackgroundColor(if (index == current) Color.rgb(91, 45, 183) else Color.TRANSPARENT)
-                setPadding(dp(10), dp(7), dp(10), dp(7))
+                setPadding(dp(3), dp(2), dp(3), dp(2))
+                setBackgroundColor(if (index == current) Color.rgb(75, 48, 125) else Color.TRANSPARENT)
                 setOnClickListener { current = index; undo.clear(); redo.clear(); refresh() }
             }
-            timeline.addView(item)
+            val preview = ImageView(this).apply {
+                setImageBitmap(frames[index])
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setBackgroundColor(Color.rgb(225, 225, 225))
+                contentDescription = "Miniatura del cuadro ${index + 1}"
+            }
+            item.addView(preview, LinearLayout.LayoutParams(dp(42), dp(34)))
+            val number = TextView(this).apply {
+                text = (index + 1).toString()
+                textSize = 10f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+            }
+            item.addView(number, LinearLayout.LayoutParams(-1, dp(15)))
+            timeline.addView(item, LinearLayout.LayoutParams(dp(50), dp(52)))
         }
     }
 
