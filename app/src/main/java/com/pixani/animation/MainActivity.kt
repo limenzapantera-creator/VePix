@@ -1,0 +1,346 @@
+package com.pixani.animation
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.*
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.*
+import java.io.BufferedOutputStream
+import java.io.FileOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.math.max
+import kotlin.math.min
+
+class MainActivity : Activity() {
+    private val frames = mutableListOf<Bitmap>()
+    private val undo = ArrayDeque<Bitmap>()
+    private lateinit var canvasView: FrameCanvas
+    private lateinit var frameLabel: TextView
+    private lateinit var timeline: LinearLayout
+    private lateinit var fpsLabel: TextView
+    private var current = 0
+    private var brushColor = Color.BLACK
+    private var brushWidth = 7f
+    private var fps = 12
+    private var onion = true
+    private var playing = false
+    private val handler = Handler(Looper.getMainLooper())
+    private val player = object : Runnable {
+        override fun run() {
+            if (!playing || frames.isEmpty()) return
+            current = (current + 1) % frames.size
+            refresh()
+            handler.postDelayed(this, (1000L / fps).coerceAtLeast(1L))
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(13, 13, 18)
+        window.navigationBarColor = Color.rgb(13, 13, 18)
+        frames += Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
+        buildUi()
+        refresh()
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun button(text: String, action: () -> Unit): Button =
+        Button(this).apply {
+            this.text = text
+            isAllCaps = false
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(54, 43, 91)))
+            setOnClickListener { action() }
+        }
+
+    private fun buildUi() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(17, 17, 23))
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+        }
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val title = TextView(this).apply {
+            text = "PixAni"
+            textSize = 23f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        }
+        header.addView(title, LinearLayout.LayoutParams(0, dp(46), 1f))
+        header.addView(button("Importar vídeo") { pickVideo() })
+        root.addView(header)
+
+        val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        tools.addView(button("Deshacer") { undoStroke() })
+        tools.addView(button("Pincel") { showBrushOptions() })
+        tools.addView(button(if (onion) "Papel cebolla ✓" else "Papel cebolla") {
+            onion = !onion; refresh()
+        })
+        root.addView(tools)
+
+        canvasView = FrameCanvas()
+        root.addView(canvasView, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            topMargin = dp(7); bottomMargin = dp(7)
+        })
+
+        val frameTools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        frameLabel = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f }
+        frameTools.addView(frameLabel, LinearLayout.LayoutParams(0, dp(42), 1f))
+        frameTools.addView(button("＋ Cuadro") { addFrame() })
+        frameTools.addView(button("Duplicar") { duplicateFrame() })
+        frameTools.addView(button("Eliminar") { deleteFrame() })
+        root.addView(frameTools)
+
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        controls.addView(button("◀") { moveFrame(-1) })
+        controls.addView(button(if (playing) "Pausa" else "Reproducir") { togglePlayback() })
+        controls.addView(button("▶") { moveFrame(1) })
+        controls.addView(button("FPS −") { fps = (fps - 1).coerceAtLeast(1); refresh() })
+        fpsLabel = TextView(this).apply { setTextColor(Color.LTGRAY); textSize = 12f; gravity = Gravity.CENTER }
+        controls.addView(fpsLabel, LinearLayout.LayoutParams(dp(45), dp(44)))
+        controls.addView(button("FPS +") { fps = (fps + 1).coerceAtMost(30); refresh() })
+        controls.addView(button("Exportar") { exportFrames() })
+        root.addView(controls)
+
+        val scroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        timeline = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(5), 0, dp(5)) }
+        scroll.addView(timeline)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, dp(55)))
+        setContentView(root)
+    }
+
+    private fun refresh() {
+        if (!::canvasView.isInitialized) return
+        current = current.coerceIn(0, frames.lastIndex)
+        frameLabel.text = "Cuadro ${current + 1} / ${frames.size}"
+        fpsLabel.text = "${fps} FPS"
+        canvasView.invalidate()
+        timeline.removeAllViews()
+        frames.indices.forEach { index ->
+            val item = TextView(this).apply {
+                text = if (index == current) "【${index + 1}】" else " ${index + 1} "
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setTextColor(if (index == current) Color.WHITE else Color.LTGRAY)
+                setBackgroundColor(if (index == current) Color.rgb(91, 45, 183) else Color.TRANSPARENT)
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                setOnClickListener { current = index; undo.clear(); refresh() }
+            }
+            timeline.addView(item)
+        }
+    }
+
+    private fun addFrame() {
+        frames.add(current + 1, Bitmap.createBitmap(frames[current].width, frames[current].height, Bitmap.Config.ARGB_8888))
+        current++
+        undo.clear(); refresh()
+    }
+
+    private fun duplicateFrame() {
+        val copy = frames[current].copy(Bitmap.Config.ARGB_8888, true)
+        frames.add(current + 1, copy); current++
+        undo.clear(); refresh()
+    }
+
+    private fun deleteFrame() {
+        if (frames.size <= 1) { frames[0].eraseColor(Color.TRANSPARENT); undo.clear() }
+        else { frames.removeAt(current); current = current.coerceAtMost(frames.lastIndex) }
+        undo.clear(); refresh()
+    }
+
+    private fun moveFrame(delta: Int) {
+        current = (current + delta).coerceIn(0, frames.lastIndex)
+        undo.clear(); refresh()
+    }
+
+    private fun togglePlayback() {
+        playing = !playing
+        if (playing) handler.post(player) else handler.removeCallbacks(player)
+        refresh()
+    }
+
+    private fun undoStroke() {
+        if (undo.isNotEmpty()) {
+            frames[current].recycle()
+            frames[current] = undo.removeLast()
+            refresh()
+        } else Toast.makeText(this, "No hay trazos para deshacer", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showBrushOptions() {
+        val colors = intArrayOf(Color.BLACK, Color.WHITE, Color.RED, Color.rgb(255, 145, 0),
+            Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA)
+        val names = arrayOf("Negro", "Blanco", "Rojo", "Naranja", "Amarillo", "Verde", "Cian", "Azul", "Magenta")
+        AlertDialog.Builder(this).setTitle("Pincel digital")
+            .setItems(names) { _, which -> brushColor = colors[which]; canvasView.invalidate() }
+            .setPositiveButton("Tamaño") { _, _ ->
+                val seek = SeekBar(this).apply { max = 49; progress = (brushWidth - 1).toInt() }
+                AlertDialog.Builder(this).setTitle("Tamaño del pincel").setView(seek)
+                    .setPositiveButton("Aplicar") { _, _ -> brushWidth = (seek.progress + 1).toFloat() }
+                    .setNegativeButton("Cancelar", null).show()
+            }.setNegativeButton("Cerrar", null).show()
+    }
+
+    private fun pickVideo() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "video/*"
+        }
+        startActivityForResult(intent, 41)
+    }
+
+    @Deprecated("Legacy result API is used for compatibility with the native Activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 41 && resultCode == RESULT_OK && data?.data != null) importVideo(data.data!!)
+        if (requestCode == 42 && resultCode == RESULT_OK && data?.data != null) writeZip(data.data!!)
+    }
+
+    private fun importVideo(uri: Uri) {
+        if (playing) togglePlayback()
+        Toast.makeText(this, "Importando fotogramas…", Toast.LENGTH_SHORT).show()
+        Thread {
+            val extracted = mutableListOf<Bitmap>()
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(this, uri)
+                val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                val intervalUs = 125_000L
+                val count = min(90, max(1, ((duration * 1000L) / intervalUs).toInt()))
+                for (i in 0 until count) {
+                    val frame = retriever.getFrameAtTime(i * intervalUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                        ?: continue
+                    val scaled = Bitmap.createScaledBitmap(frame, 360, 360, true)
+                    if (scaled !== frame) frame.recycle()
+                    extracted += scaled.copy(Bitmap.Config.ARGB_8888, true)
+                    scaled.recycle()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "No se pudo leer el vídeo: ${e.message}", Toast.LENGTH_LONG).show() }
+            } finally { try { retriever.release() } catch (_: Exception) {} }
+            runOnUiThread {
+                if (extracted.isNotEmpty()) {
+                    frames.forEach { it.recycle() }
+                    frames.clear()
+                    frames.addAll(extracted)
+                    current = 0; undo.clear(); refresh()
+                    Toast.makeText(this, "${frames.size} fotogramas importados", Toast.LENGTH_LONG).show()
+                } else Toast.makeText(this, "El vídeo no contiene fotogramas legibles", Toast.LENGTH_LONG).show()
+            }
+        }.start()
+    }
+
+    private fun exportFrames() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, "PixAni_fotogramas.zip")
+        }
+        startActivityForResult(intent, 42)
+    }
+
+    private fun writeZip(uri: Uri) {
+        Thread {
+            try {
+                contentResolver.openOutputStream(uri)?.use { output ->
+                    ZipOutputStream(BufferedOutputStream(output)).use { zip ->
+                        frames.forEachIndexed { index, bitmap ->
+                            zip.putNextEntry(ZipEntry("frame_${(index + 1).toString().padStart(4, '0')}.png"))
+                            bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)
+                            zip.closeEntry()
+                        }
+                        zip.putNextEntry(ZipEntry("pixani.txt"))
+                        zip.write("PixAni frame sequence\nFPS=$fps\nFrames=${frames.size}\n".toByteArray())
+                        zip.closeEntry()
+                    }
+                }
+                runOnUiThread { Toast.makeText(this, "Fotogramas exportados en ZIP", Toast.LENGTH_LONG).show() }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "Error al exportar: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
+
+    override fun onDestroy() {
+        playing = false
+        handler.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+
+    private inner class FrameCanvas : View(this@MainActivity) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = brushColor; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+        }
+        private var lastX = 0f
+        private var lastY = 0f
+        private var drawing = false
+        private val checker = Paint()
+        private val canvasPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val side = min(width, height).toFloat() - dp(12)
+            val left = (width - side) / 2f
+            val top = (height - side) / 2f
+            val dest = RectF(left, top, left + side, top + side)
+            val cell = dp(14).toFloat()
+            var y = top
+            var row = 0
+            while (y < top + side) {
+                var x = left
+                var col = 0
+                while (x < left + side) {
+                    checker.color = if ((row + col) % 2 == 0) Color.rgb(238,238,238) else Color.rgb(205,205,205)
+                    canvas.drawRect(x, y, min(x + cell, left + side), min(y + cell, top + side), checker)
+                    x += cell; col++
+                }
+                y += cell; row++
+            }
+            if (onion && current > 0) {
+                canvasPaint.alpha = 55
+                canvas.drawBitmap(frames[current - 1], null, dest, canvasPaint)
+            }
+            canvasPaint.alpha = 255
+            canvas.drawBitmap(frames[current], null, dest, canvasPaint)
+            canvas.drawRect(dest, Paint().apply { color = Color.DKGRAY; style = Paint.Style.STROKE; strokeWidth = dp(1).toFloat() })
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            val side = min(width, height).toFloat() - dp(12)
+            val left = (width - side) / 2f
+            val top = (height - side) / 2f
+            val x = ((event.x - left) / side * frames[current].width).coerceIn(0f, frames[current].width.toFloat())
+            val y = ((event.y - top) / side * frames[current].height).coerceIn(0f, frames[current].height.toFloat())
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (event.x < left || event.x > left + side || event.y < top || event.y > top + side) return false
+                    undo.addLast(frames[current].copy(Bitmap.Config.ARGB_8888, true))
+                    while (undo.size > 12) undo.removeFirst().recycle()
+                    lastX = x; lastY = y; drawing = true
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> if (drawing) {
+                    val c = Canvas(frames[current])
+                    paint.color = brushColor; paint.strokeWidth = brushWidth
+                    c.drawLine(lastX, lastY, x, y, paint)
+                    lastX = x; lastY = y; invalidate()
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    drawing = false; invalidate(); return true
+                }
+            }
+            return true
+        }
+    }
+}
