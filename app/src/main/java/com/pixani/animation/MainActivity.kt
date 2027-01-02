@@ -1253,6 +1253,7 @@ class MainActivity : Activity() {
         Toast.makeText(this, "Importando fotogramas…", Toast.LENGTH_SHORT).show()
         Thread {
             val extracted = mutableListOf<Bitmap>()
+            var extractedFrameDurationMs = 1000 / fps
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(this, uri)
@@ -1266,6 +1267,7 @@ class MainActivity : Activity() {
                 val memoryLimit = (availableHeap * 0.25 / bytesPerFrame.coerceAtLeast(1L)).toInt().coerceIn(1, platformLimit)
                 val extractionLimit = min(platformLimit, memoryLimit)
                 val intervalUs = if (duration > 0L) max(125_000L, (duration * 1000L) / extractionLimit) else 250_000L
+                extractedFrameDurationMs = (intervalUs / 1000L).toInt().coerceIn(16, 10000)
                 val count = min(extractionLimit, max(1, ((duration * 1000L) / intervalUs).toInt().coerceAtLeast(1)))
                 for (i in 0 until count) {
                     val frame = if (Build.VERSION.SDK_INT >= 27) {
@@ -1326,7 +1328,7 @@ class MainActivity : Activity() {
                     }
                     clearHistory()
                     frameDurations.clear()
-                    repeat(frames.size) { frameDurations += 1000 / fps }
+                    repeat(frames.size) { frameDurations += extractedFrameDurationMs }
                     current = 0; undo.clear(); refresh()
                     Toast.makeText(this, "${frames.size} fotogramas importados", Toast.LENGTH_LONG).show()
                 } else Toast.makeText(this, "El vídeo no contiene fotogramas legibles", Toast.LENGTH_LONG).show()
