@@ -2009,6 +2009,9 @@ class MainActivity : Activity() {
         val yBuffer = yPlane.buffer
         val uBuffer = uPlane.buffer
         val vBuffer = vPlane.buffer
+        val yBase = yBuffer.position()
+        val uBase = uBuffer.position()
+        val vBase = vBuffer.position()
         for (y in 0 until height) {
             for (x in 0 until width) {
                 val color = pixels[y * width + x]
@@ -2016,7 +2019,7 @@ class MainActivity : Activity() {
                 val green = Color.green(color)
                 val blue = Color.blue(color)
                 val value = (((66 * red + 129 * green + 25 * blue + 128) shr 8) + 16).coerceIn(0, 255)
-                yBuffer.put(y * yPlane.rowStride + x * yPlane.pixelStride, value.toByte())
+                yBuffer.put(yBase + y * yPlane.rowStride + x * yPlane.pixelStride, value.toByte())
             }
         }
         for (y in 0 until height step 2) {
@@ -2037,8 +2040,8 @@ class MainActivity : Activity() {
                 val v = (((112 * red - 94 * green - 18 * blue + 128) shr 8) + 128).coerceIn(0, 255)
                 val chromaX = x / 2
                 val chromaY = y / 2
-                uBuffer.put(chromaY * uPlane.rowStride + chromaX * uPlane.pixelStride, u.toByte())
-                vBuffer.put(chromaY * vPlane.rowStride + chromaX * vPlane.pixelStride, v.toByte())
+                uBuffer.put(uBase + chromaY * uPlane.rowStride + chromaX * uPlane.pixelStride, u.toByte())
+                vBuffer.put(vBase + chromaY * vPlane.rowStride + chromaX * vPlane.pixelStride, v.toByte())
             }
         }
     }
