@@ -17,7 +17,8 @@ PixAni es un editor de animación 2D nativo para Android, desarrollado en Kotlin
 - Duración individual por fotograma y control de FPS.
 - Deshacer y rehacer con historial limitado.
 - Importación de vídeos como secuencia de fotogramas, con límite de 60 cuadros y extracción reducida en Android moderno para moderar el uso de memoria.
-- Importación de proyectos limitada a 120 fotogramas.
+- Límite de 120 fotogramas al crear, duplicar e importar imágenes, y al abrir proyectos.
+- Lectura de PNG de proyectos con muestreo de resolución y límite de tamaño por entrada ZIP para reducir picos de RAM y rechazar entradas anormalmente grandes.
 - Importación de imágenes como nuevos fotogramas.
 - Guardado y apertura de proyectos `.pixani` mediante ZIP.
 - Recuperación automática local.
