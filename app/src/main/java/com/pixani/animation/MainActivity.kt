@@ -26,6 +26,8 @@ import kotlin.math.min
 class MainActivity : Activity() {
     private val frames = mutableListOf<Bitmap>()
     private val undo = ArrayDeque<Bitmap>()
+    private val redo = ArrayDeque<Bitmap>()
+    private var toolMode = 0
     private lateinit var canvasView: FrameCanvas
     private lateinit var frameLabel: TextView
     private lateinit var timeline: LinearLayout
@@ -94,9 +96,13 @@ class MainActivity : Activity() {
         val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         tools.addView(button("Deshacer") { undoStroke() })
         tools.addView(button("Pincel") { eraser = false; showBrushOptions() })
-        tools.addView(button("Borrador") { eraser = true })
+        tools.addView(button("Borrador") { eraser = true; toolMode = 0 })
+        tools.addView(button("Línea") { eraser = false; toolMode = 1 })
+        tools.addView(button("Rect.") { eraser = false; toolMode = 2 })
+        tools.addView(button("Óvalo") { eraser = false; toolMode = 3 })
         tools.addView(button("Regla") { showRuler = !showRuler; refresh() })
         tools.addView(button("Cuadrícula") { showGrid = !showGrid; refresh() })
+        tools.addView(button("Color") { showColorDialog() })
         tools.addView(button(if (onion) "Papel cebolla ✓" else "Papel cebolla") {
             onion = !onion; refresh()
         })
@@ -119,6 +125,7 @@ class MainActivity : Activity() {
         controls.addView(button("◀") { moveFrame(-1) })
         controls.addView(button(if (playing) "Pausa" else "Reproducir") { togglePlayback() })
         controls.addView(button("▶") { moveFrame(1) })
+        controls.addView(button("Rehacer") { redoStroke() })
         controls.addView(button("FPS −") { fps = (fps - 1).coerceAtLeast(1); refresh() })
         fpsLabel = TextView(this).apply { setTextColor(Color.LTGRAY); textSize = 12f; gravity = Gravity.CENTER }
         controls.addView(fpsLabel, LinearLayout.LayoutParams(dp(45), dp(44)))
@@ -191,6 +198,20 @@ class MainActivity : Activity() {
         } else Toast.makeText(this, "No hay trazos para deshacer", Toast.LENGTH_SHORT).show()
     }
 
+    private fun redoStroke() {
+        if (redo.isNotEmpty()) {
+            undo.addLast(frames[current].copy(Bitmap.Config.ARGB_8888, true))
+            frames[current].recycle()
+            frames[current] = redo.removeLast()
+            refresh()
+        } else Toast.makeText(this, "No hay cambios para rehacer", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showColorDialog() {
+        val colors = intArrayOf(Color.BLACK, Color.WHITE, Color.RED, 0xffff8800.toInt(), Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA, 0xff795548.toInt(), 0xff808080.toInt(), 0xffff80ab.toInt())
+        val names = arrayOf("Negro","Blanco","Rojo","Naranja","Amarillo","Verde","Cian","Azul","Magenta","Marrón","Gris","Rosa")
+        AlertDialog.Builder(this).setTitle("Paleta digital").setItems(names) { _, i -> brushColor = colors[i]; eraser = false; toolMode = 0 }.setNegativeButton("Cerrar", null).show()
+    }
     private fun showBrushOptions() {
         val colors = intArrayOf(Color.BLACK, Color.WHITE, Color.RED, Color.rgb(255, 145, 0),
             Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA)
