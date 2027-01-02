@@ -149,7 +149,8 @@ class MainActivity : Activity() {
         fpsLabel = TextView(this).apply { setTextColor(Color.LTGRAY); textSize = 12f; gravity = Gravity.CENTER }
         controls.addView(fpsLabel, LinearLayout.LayoutParams(dp(45), dp(44)))
         controls.addView(button("FPS +") { fps = (fps + 1).coerceAtMost(30); refresh() })
-        controls.addView(button("Exportar") { exportFrames() })
+        controls.addView(button("Exportar ZIP") { exportFrames() })
+        controls.addView(button("Hoja PNG") { exportSpriteSheet() })
         root.addView(controls)
 
         val scroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
@@ -205,6 +206,18 @@ class MainActivity : Activity() {
         val copy = frames[current].copy(Bitmap.Config.ARGB_8888, true)
         frames.add(current + 1, copy); frameDurations.add(current + 1, frameDurations.getOrElse(current) { 1000 / fps }); current++; redo.clear()
         undo.clear(); refresh()
+    }
+
+    private fun reorderFrame(delta: Int) {
+        val target = current + delta
+        if (target !in frames.indices) return
+        val bitmap = frames.removeAt(current)
+        val duration = frameDurations.removeAt(current)
+        frames.add(target, bitmap)
+        frameDurations.add(target, duration)
+        current = target
+        clearHistory()
+        refresh()
     }
 
     private fun deleteFrame() {
@@ -421,6 +434,7 @@ class MainActivity : Activity() {
         if (requestCode == 43 && resultCode == RESULT_OK && data?.data != null) writeProject(data.data!!)
         if (requestCode == 44 && resultCode == RESULT_OK && data?.data != null) readProject(data.data!!)
         if (requestCode == 45 && resultCode == RESULT_OK && data?.data != null) importImage(data.data!!)
+        if (requestCode == 46 && resultCode == RESULT_OK && data?.data != null) writeSpriteSheet(data.data!!)
     }
 
     private fun importVideo(uri: Uri) {
@@ -635,6 +649,46 @@ class MainActivity : Activity() {
             putExtra(Intent.EXTRA_TITLE, "PixAni_fotogramas.zip")
         }
         startActivityForResult(intent, 42)
+    }
+
+    private fun exportSpriteSheet() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/png"
+            putExtra(Intent.EXTRA_TITLE, "PixAni_hoja.png")
+        }
+        startActivityForResult(intent, 46)
+    }
+
+    private fun writeSpriteSheet(uri: Uri) {
+        Thread {
+            var sheet: Bitmap? = null
+            try {
+                val columns = kotlin.math.ceil(kotlin.math.sqrt(frames.size.toDouble())).toInt().coerceAtLeast(1)
+                val rows = (frames.size + columns - 1) / columns
+                sheet = Bitmap.createBitmap(columns * frames[0].width, rows * frames[0].height, Bitmap.Config.ARGB_8888)
+                val target = Canvas(sheet!!)
+                frames.forEachIndexed { index, bitmap ->
+                    val x = (index % columns) * bitmap.width
+                    val y = (index / columns) * bitmap.height
+                    target.drawBitmap(bitmap, x.toFloat(), y.toFloat(), Paint(Paint.FILTER_BITMAP_FLAG))
+                }
+                contentResolver.openOutputStream(uri)?.use { output ->
+                    if (!sheet!!.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                        throw IllegalStateException("No se pudo codificar la hoja PNG")
+                    }
+                } ?: throw IllegalStateException("No se pudo abrir el destino")
+                runOnUiThread {
+                    Toast.makeText(this, "Hoja de sprites exportada: $columns × $rows", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "Error al exportar hoja: " + e.message, Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                sheet?.let { if (!it.isRecycled) it.recycle() }
+            }
+        }.start()
     }
 
     private fun writeZip(uri: Uri) {
