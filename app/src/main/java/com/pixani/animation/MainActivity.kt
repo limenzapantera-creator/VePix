@@ -518,7 +518,7 @@ class MainActivity : Activity() {
 
         val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         tools.addView(button("Deshacer") { undoStroke() })
-        tools.addView(button("Pincel") { eraser = false; showBrushOptions() })
+        tools.addView(button("Pincel") { eraser = false; toolMode = 0; showBrushOptions() })
         tools.addView(button("Borrador") { eraser = true; toolMode = 0 })
         tools.addView(button("Línea") { eraser = false; toolMode = 1 })
         tools.addView(button("Rect.") { eraser = false; toolMode = 2 })
@@ -1199,6 +1199,7 @@ class MainActivity : Activity() {
     }
 
     private fun showBrushOptions() {
+        toolMode = 0
         val colors = intArrayOf(Color.BLACK, Color.WHITE, Color.RED, Color.rgb(255, 145, 0),
             Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA)
         val names = arrayOf("Negro", "Blanco", "Rojo", "Naranja", "Amarillo", "Verde", "Cian", "Azul", "Magenta")
