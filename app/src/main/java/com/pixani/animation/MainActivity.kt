@@ -1340,22 +1340,33 @@ class MainActivity : Activity() {
 
     private fun saveAutosave() {
         if (frames.isEmpty()) return
-        val snapshot = try { snapshotFrames() } catch (_: Exception) { return }
-        val copies = snapshot.first
-        val durations = snapshot.second
+        val layers = try { snapshotLayerStacks() } catch (_: Exception) { return }
+        val durations = frameDurations.toList()
         val savedFps = fps
         try {
             val target = autosaveFile()
             val temporary = java.io.File(filesDir, "pixani_autosave.tmp")
             java.io.FileOutputStream(temporary).use { output ->
                 ZipOutputStream(BufferedOutputStream(output)).use { zip ->
+                    val metadata = StringBuilder()
+                    metadata.append("PIXANI3\nFPS=$savedFps\nWIDTH=480\nHEIGHT=480\n")
+                    metadata.append("DURATIONS=\${durations.joinToString(",")}\n")
+                    metadata.append("ONION=\${if (onion) 1 else 0}\nONION_PREV=$onionPreviousAlpha\nONION_NEXT=$onionNextAlpha\nLAYERS=1\n")
+                    layers.forEachIndexed { frameIndex, frameLayersSnapshot ->
+                        frameLayersSnapshot.forEachIndexed { layerIndex, layer ->
+                            val safeName = layer.name.replace(",", " ").replace("\n", " ").replace("\r", " ").take(32)
+                            metadata.append("LAYER=$frameIndex,$layerIndex,\${if (layer.visible) 1 else 0},\${layer.opacity},$safeName\n")
+                        }
+                    }
                     zip.putNextEntry(ZipEntry("project.txt"))
-                    zip.write("PIXANI2\nFPS=$savedFps\nWIDTH=${copies[0].width}\nHEIGHT=${copies[0].height}\nDURATIONS=${durations.joinToString(",")}\nONION=${if (onion) 1 else 0}\nONION_PREV=$onionPreviousAlpha\nONION_NEXT=$onionNextAlpha\n".toByteArray())
+                    zip.write(metadata.toString().toByteArray(Charsets.UTF_8))
                     zip.closeEntry()
-                    copies.forEachIndexed { index, bitmap ->
-                        zip.putNextEntry(ZipEntry("frames/${index.toString().padStart(5, '0')}.png"))
-                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)
-                        zip.closeEntry()
+                    layers.forEachIndexed { frameIndex, frameLayersSnapshot ->
+                        frameLayersSnapshot.forEachIndexed { layerIndex, layer ->
+                            zip.putNextEntry(ZipEntry("layers/\${frameIndex.toString().padStart(5, '0')}/\${layerIndex.toString().padStart(2, '0')}.png"))
+                            if (!layer.bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)) throw IllegalStateException("No se pudo guardar una capa")
+                            zip.closeEntry()
+                        }
                     }
                 }
             }
@@ -1365,7 +1376,7 @@ class MainActivity : Activity() {
             }
         } catch (_: Exception) {
         } finally {
-            copies.forEach { if (!it.isRecycled) it.recycle() }
+            releaseLayerSnapshots(layers)
         }
     }
 
