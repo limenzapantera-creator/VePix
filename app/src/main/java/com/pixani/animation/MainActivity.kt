@@ -209,6 +209,7 @@ class MainActivity : Activity() {
     }
 
     private fun showCanvasSizeDialog() {
+        if (playing) togglePlayback()
         val widthField = EditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             hint = "Ancho (64–1024)"
@@ -293,6 +294,7 @@ class MainActivity : Activity() {
     }
 
     private fun showLayerManager() {
+        if (playing) togglePlayback()
         ensureLayerState()
         val labels = frameLayers[current].mapIndexed { index, layer ->
             (if (index == activeLayerIndices[current]) "● " else "") + layer.name +
@@ -1165,6 +1167,7 @@ class MainActivity : Activity() {
     }
 
     private fun pickImage() {
+        if (playing) togglePlayback()
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "image/*"
@@ -1349,6 +1352,7 @@ class MainActivity : Activity() {
     }
 
     private fun openProject() {
+        if (playing) togglePlayback()
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
