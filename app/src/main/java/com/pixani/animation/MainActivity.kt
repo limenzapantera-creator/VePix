@@ -709,7 +709,27 @@ class MainActivity : Activity() {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+        // PixAni's drawing tools, hit testing and imports use a consistent 480×480 canvas.
+        // Normalize older or externally-created project frames before putting them in the timeline.
+        if (decoded.width == 480 && decoded.height == 480) return decoded
+        return try {
+            val normalized = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
+            val scale = min(480f / decoded.width, 480f / decoded.height)
+            val width = decoded.width * scale
+            val height = decoded.height * scale
+            val left = (480f - width) / 2f
+            val top = (480f - height) / 2f
+            Canvas(normalized).drawBitmap(
+                decoded, null, RectF(left, top, left + width, top + height),
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            )
+            decoded.recycle()
+            normalized
+        } catch (error: Exception) {
+            if (!decoded.isRecycled) decoded.recycle()
+            throw error
+        }
     }
 
     private fun autosaveFile() = java.io.File(filesDir, "pixani_autosave.pixani")
