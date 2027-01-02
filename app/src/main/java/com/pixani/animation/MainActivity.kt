@@ -123,6 +123,18 @@ class MainActivity : Activity() {
         return composeLayers(layers, frames[index].width, frames[index].height)
     }
 
+    private fun drawFrameLayers(canvas: Canvas, index: Int, destination: RectF, overallAlpha: Int = 255) {
+        ensureLayerState()
+        frameLayers[index].forEach { layer ->
+            if (layer.visible && layer.opacity > 0 && !layer.bitmap.isRecycled) {
+                val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                    alpha = (layer.opacity * overallAlpha / 255).coerceIn(0, 255)
+                }
+                canvas.drawBitmap(layer.bitmap, null, destination, paint)
+            }
+        }
+    }
+
     private fun composeThumbnail(index: Int): Bitmap {
         ensureLayerState()
         val width = dp(42).coerceAtLeast(1)
@@ -153,12 +165,12 @@ class MainActivity : Activity() {
         try {
             frameLayers.forEach { layers ->
                 val copied = mutableListOf<LayerSnapshot>()
+                result += copied
                 layers.forEach { layer ->
                     val bitmap = layer.bitmap.copy(Bitmap.Config.ARGB_8888, false)
                         ?: throw OutOfMemoryError("No se pudo copiar una capa")
                     copied += LayerSnapshot(layer.name, bitmap, layer.visible, layer.opacity)
                 }
-                result += copied
             }
             return result
         } catch (error: Throwable) {
@@ -180,8 +192,10 @@ class MainActivity : Activity() {
         }.toTypedArray()
         AlertDialog.Builder(this).setTitle("Capas · cuadro ${current + 1}")
             .setItems(labels) { _, which ->
+                finishSelectionForFrameChange()
                 activeLayerIndices[current] = which
                 frames[current] = frameLayers[current][which].bitmap
+                clearHistory()
                 refresh()
                 showLayerActions()
             }
@@ -1765,22 +1779,9 @@ class MainActivity : Activity() {
                 }
                 y += cell; row++
             }
-            if (onion && current > 0) {
-                val previousComposite = composeFrame(current - 1)
-                canvasPaint.alpha = onionPreviousAlpha
-                canvas.drawBitmap(previousComposite, null, dest, canvasPaint)
-                previousComposite.recycle()
-            }
-            if (onion && current < frames.lastIndex) {
-                val nextComposite = composeFrame(current + 1)
-                canvasPaint.alpha = onionNextAlpha
-                canvas.drawBitmap(nextComposite, null, dest, canvasPaint)
-                nextComposite.recycle()
-            }
-            val currentComposite = composeFrame(current)
-            canvasPaint.alpha = 255
-            canvas.drawBitmap(currentComposite, null, dest, canvasPaint)
-            currentComposite.recycle()
+            if (onion && current > 0) drawFrameLayers(canvas, current - 1, dest, onionPreviousAlpha)
+            if (onion && current < frames.lastIndex) drawFrameLayers(canvas, current + 1, dest, onionNextAlpha)
+            drawFrameLayers(canvas, current, dest)
             if (movingSelection) {
                 val bitmap = selectionBitmap
                 val selected = selectionRect
