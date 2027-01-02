@@ -114,6 +114,7 @@ class MainActivity : Activity() {
         tools.addView(button("Limpiar") { clearCurrentFrame() })
         tools.addView(button("Color") { showColorDialog() })
         tools.addView(button("RGB") { showRgbDialog() })
+        tools.addView(button("HEX") { showHexDialog() })
         tools.addView(button("Transformar") { showTransformDialog() })
         tools.addView(button("Mover vista") { toolMode = 6; eraser = false })
         tools.addView(button("Ajustar zoom") { zoom = 1f; panX = 0f; panY = 0f; refresh() })
@@ -381,6 +382,26 @@ class MainActivity : Activity() {
         val names = arrayOf("Negro","Blanco","Rojo","Naranja","Amarillo","Verde","Cian","Azul","Magenta","Marrón","Gris","Rosa")
         AlertDialog.Builder(this).setTitle("Paleta digital").setItems(names) { _, i -> brushColor = colors[i]; eraser = false; toolMode = 0 }.setNegativeButton("Cerrar", null).show()
     }
+    private fun showHexDialog() {
+        val field = EditText(this).apply {
+            hint = "#RRGGBB o #AARRGGBB"
+            setSingleLine(true)
+            setText(String.format("#%06X", 0xFFFFFF and brushColor))
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+        }
+        AlertDialog.Builder(this).setTitle("Color hexadecimal")
+            .setView(field)
+            .setPositiveButton("Aplicar") { _, _ ->
+                try {
+                    brushColor = Color.parseColor(field.text.toString().trim())
+                    eraser = false
+                    toolMode = 0
+                } catch (_: IllegalArgumentException) {
+                    Toast.makeText(this, "Código hexadecimal no válido", Toast.LENGTH_SHORT).show()
+                }
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
     private fun showRgbDialog() {
         val red = SeekBar(this).apply { max = 255; progress = Color.red(brushColor) }
         val green = SeekBar(this).apply { max = 255; progress = Color.green(brushColor) }
