@@ -7,6 +7,7 @@ import android.graphics.*
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -530,8 +531,11 @@ class MainActivity : Activity() {
                 val intervalUs = if (duration > 0L) max(125_000L, (duration * 1000L) / 60L) else 250_000L
                 val count = min(60, max(1, ((duration * 1000L) / intervalUs).toInt().coerceAtLeast(1)))
                 for (i in 0 until count) {
-                    val frame = retriever.getFrameAtTime(i * intervalUs, MediaMetadataRetriever.OPTION_CLOSEST)
-                        ?: continue
+                    val frame = if (Build.VERSION.SDK_INT >= 27) {
+                        retriever.getScaledFrameAtTime(i * intervalUs, MediaMetadataRetriever.OPTION_CLOSEST, 320, 320)
+                    } else {
+                        retriever.getFrameAtTime(i * intervalUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                    } ?: continue
                     val scale = min(320f / frame.width, 320f / frame.height).coerceAtMost(1f)
                     val targetWidth = (frame.width * scale).toInt().coerceAtLeast(1)
                     val targetHeight = (frame.height * scale).toInt().coerceAtLeast(1)
