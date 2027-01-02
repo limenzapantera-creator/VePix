@@ -777,22 +777,21 @@ class MainActivity : Activity() {
     private fun restoreAutosave() {
         val file = autosaveFile()
         if (!file.exists()) return
+        val restored = mutableListOf<Bitmap>()
         try {
-            val restored = mutableListOf<Bitmap>()
             val restoredDurations = mutableListOf<Int>()
+            var restoredFps = fps
             java.io.FileInputStream(file).use { input ->
                 ZipInputStream(input).use { zip ->
                     while (true) {
                         val entry = zip.nextEntry ?: break
                         if (entry.name.startsWith("frames/") && entry.name.endsWith(".png")) {
-                            val bytes = ByteArrayOutputStream()
-                            bytes.write(readZipEntryLimited(zip))
-                            decodeProjectBitmap(bytes.toByteArray())?.let { restored.add(it) }
+                            if (restored.size >= 120) throw IllegalArgumentException("El autoguardado supera 120 fotogramas")
+                            val bytes = readZipEntryLimited(zip)
+                            decodeProjectBitmap(bytes)?.let { restored.add(it) }
                         } else if (entry.name == "project.txt") {
-                            val bytes = ByteArrayOutputStream()
-                            bytes.write(readZipEntryLimited(zip))
-                            val metadata = bytes.toString(Charsets.UTF_8.name())
-                            fps = Regex("FPS=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 30) ?: fps
+                            val metadata = readZipEntryLimited(zip).toString(Charsets.UTF_8.name())
+                            restoredFps = Regex("FPS=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 30) ?: restoredFps
                             val durationLine = Regex("DURATIONS=([0-9,]+)").find(metadata)?.groupValues?.get(1)
                             if (durationLine != null) restoredDurations.addAll(durationLine.split(",").mapNotNull { it.toIntOrNull()?.coerceIn(16, 10000) })
                         }
@@ -804,14 +803,19 @@ class MainActivity : Activity() {
                 frames.forEach { if (!it.isRecycled) it.recycle() }
                 frames.clear()
                 frames.addAll(restored)
+                fps = restoredFps
                 frameDurations.clear()
                 frameDurations.addAll(restored.indices.map { restoredDurations.getOrNull(it) ?: (1000 / fps).coerceIn(16, 10000) })
                 clearHistory()
                 current = 0
                 refresh()
                 Toast.makeText(this, "Proyecto recuperado automáticamente", Toast.LENGTH_LONG).show()
+            } else {
+                restored.forEach { if (!it.isRecycled) it.recycle() }
             }
-        } catch (_: Exception) { }
+        } catch (_: Exception) {
+            restored.forEach { if (!it.isRecycled) it.recycle() }
+        }
     }
 
     override fun onPause() {
