@@ -615,23 +615,32 @@ class MainActivity : Activity() {
     }
 
     private fun writeProject(uri: Uri) {
+        val snapshot = try { snapshotFrames() } catch (e: Exception) {
+            Toast.makeText(this, "No se pudo preparar el proyecto: ${e.message}", Toast.LENGTH_LONG).show()
+            return
+        }
+        val copies = snapshot.first
+        val durations = snapshot.second
+        val projectFps = fps
         Thread {
             try {
                 contentResolver.openOutputStream(uri)?.use { output ->
                     ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                         zip.putNextEntry(ZipEntry("project.txt"))
-                        zip.write("PIXANI2\nFPS=${fps}\nWIDTH=${frames[0].width}\nHEIGHT=${frames[0].height}\nDURATIONS=${frameDurations.joinToString(",")}\n".toByteArray())
+                        zip.write("PIXANI2\nFPS=$projectFps\nWIDTH=${copies[0].width}\nHEIGHT=${copies[0].height}\nDURATIONS=${durations.joinToString(",")}\n".toByteArray())
                         zip.closeEntry()
-                        frames.forEachIndexed { index, bitmap ->
+                        copies.forEachIndexed { index, bitmap ->
                             zip.putNextEntry(ZipEntry("frames/${index.toString().padStart(5, '0')}.png"))
                             bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)
                             zip.closeEntry()
                         }
                     }
-                }
+                } ?: throw IllegalStateException("No se pudo abrir el destino")
                 runOnUiThread { Toast.makeText(this, "Proyecto guardado", Toast.LENGTH_LONG).show() }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this, "Error guardando: ${e.message}", Toast.LENGTH_LONG).show() }
+            } finally {
+                copies.forEach { if (!it.isRecycled) it.recycle() }
             }
         }.start()
     }
