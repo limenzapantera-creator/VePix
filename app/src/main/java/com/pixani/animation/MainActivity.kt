@@ -1610,21 +1610,29 @@ class MainActivity : Activity() {
 
     private fun saveAutosave() {
         if (frames.isEmpty()) return
-        val layers = try { snapshotLayerStacks() } catch (_: Exception) { return }
+        // onPause runs on the UI thread, so no drawing event can mutate these
+        // bitmaps while they are streamed into the temporary archive.
+        commitSelectionMove()
+        ensureLayerState()
         val durations = frameDurations.toList()
         val savedActiveIndices = activeLayerIndices.toList()
         val savedFps = fps
+        val savedWidth = canvasWidth
+        val savedHeight = canvasHeight
+        val savedOnion = onion
+        val savedPreviousAlpha = onionPreviousAlpha
+        val savedNextAlpha = onionNextAlpha
         try {
             val target = autosaveFile()
             val temporary = java.io.File(filesDir, "pixani_autosave.tmp")
             java.io.FileOutputStream(temporary).use { output ->
                 ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                     val metadata = StringBuilder()
-                    metadata.append("PIXANI3\nFPS=$savedFps\nWIDTH=$canvasWidth\nHEIGHT=$canvasHeight\nFRAME_COUNT=${layers.size}\n")
+                    metadata.append("PIXANI3\nFPS=$savedFps\nWIDTH=$savedWidth\nHEIGHT=$savedHeight\nFRAME_COUNT=${frameLayers.size}\n")
                     metadata.append("DURATIONS=${durations.joinToString(",")}\n")
-                    metadata.append("ONION=${if (onion) 1 else 0}\nONION_PREV=$onionPreviousAlpha\nONION_NEXT=$onionNextAlpha\nLAYERS=1\n")
-                    layers.forEachIndexed { frameIndex, frameLayersSnapshot ->
-                        frameLayersSnapshot.forEachIndexed { layerIndex, layer ->
+                    metadata.append("ONION=${if (savedOnion) 1 else 0}\nONION_PREV=$savedPreviousAlpha\nONION_NEXT=$savedNextAlpha\nLAYERS=1\n")
+                    frameLayers.forEachIndexed { frameIndex, frameLayersLive ->
+                        frameLayersLive.forEachIndexed { layerIndex, layer ->
                             val safeName = layer.name.replace(",", " ").replace("\n", " ").replace("\r", " ").take(32)
                             metadata.append("LAYER=$frameIndex,$layerIndex,${if (layer.visible) 1 else 0},${layer.opacity},$safeName\n")
                         }
@@ -1633,8 +1641,8 @@ class MainActivity : Activity() {
                     zip.putNextEntry(ZipEntry("project.txt"))
                     zip.write(metadata.toString().toByteArray(Charsets.UTF_8))
                     zip.closeEntry()
-                    layers.forEachIndexed { frameIndex, frameLayersSnapshot ->
-                        frameLayersSnapshot.forEachIndexed { layerIndex, layer ->
+                    frameLayers.forEachIndexed { frameIndex, frameLayersLive ->
+                        frameLayersLive.forEachIndexed { layerIndex, layer ->
                             zip.putNextEntry(ZipEntry("layers/${frameIndex.toString().padStart(5, '0')}/${layerIndex.toString().padStart(2, '0')}.png"))
                             if (!layer.bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)) throw IllegalStateException("No se pudo guardar una capa")
                             zip.closeEntry()
@@ -1648,8 +1656,6 @@ class MainActivity : Activity() {
             }
         } catch (_: OutOfMemoryError) {
         } catch (_: Exception) {
-        } finally {
-            releaseLayerSnapshots(layers)
         }
     }
 
