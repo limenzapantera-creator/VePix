@@ -957,13 +957,11 @@ class MainActivity : Activity() {
                     if (toolMode == 6) return true
                     if (toolMode == 5) {
                         brushColor = frames[current].getPixel(x.toInt().coerceIn(0, frames[current].width - 1), y.toInt().coerceIn(0, frames[current].height - 1))
-                        undo.removeLast().recycle()
                         drawing = false
                         invalidate()
                         return true
                     }
                     if (toolMode == 4) {
-                        undo.removeLast().recycle()
                         floodFill(frames[current], x.toInt(), y.toInt(), brushColor)
                         drawing = false
                         invalidate()
