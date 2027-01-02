@@ -123,6 +123,21 @@ class MainActivity : Activity() {
         return composeLayers(layers, frames[index].width, frames[index].height)
     }
 
+    private fun composeThumbnail(index: Int): Bitmap {
+        ensureLayerState()
+        val width = dp(42).coerceAtLeast(1)
+        val height = dp(34).coerceAtLeast(1)
+        val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        frameLayers[index].forEach { layer ->
+            if (layer.visible && layer.opacity > 0 && !layer.bitmap.isRecycled) {
+                val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = layer.opacity }
+                canvas.drawBitmap(layer.bitmap, null, Rect(0, 0, width, height), paint)
+            }
+        }
+        return output
+    }
+
     private fun snapshotLayerStacks(): List<List<LayerSnapshot>> {
         commitSelectionMove()
         ensureLayerState()
@@ -176,7 +191,7 @@ class MainActivity : Activity() {
     }
 
     private fun showLayerActions() {
-        val actions = arrayOf("Nueva capa", "Duplicar capa activa", "Renombrar", "Mostrar/ocultar", "Opacidad", "Subir", "Bajar", "Eliminar")
+        val actions = arrayOf("Nueva capa", "Duplicar capa activa", "Renombrar", "Mostrar/ocultar", "Opacidad", "Subir", "Bajar", "Fusionar hacia abajo", "Eliminar")
         AlertDialog.Builder(this).setTitle("Administrar capas").setItems(actions) { _, action ->
             when (action) {
                 0 -> addLayer()
@@ -184,9 +199,10 @@ class MainActivity : Activity() {
                 2 -> renameLayer()
                 3 -> toggleLayerVisibility()
                 4 -> editLayerOpacity()
-                5 -> reorderLayer(-1)
-                6 -> reorderLayer(1)
-                7 -> deleteLayer()
+                5 -> reorderLayer(1)
+                6 -> reorderLayer(-1)
+                7 -> mergeLayerDown()
+                8 -> deleteLayer()
             }
         }.show()
     }
@@ -195,7 +211,12 @@ class MainActivity : Activity() {
         ensureLayerState()
         val layers = frameLayers[current]
         if (layers.size >= 12) { Toast.makeText(this, "Máximo 12 capas por fotograma", Toast.LENGTH_SHORT).show(); return }
-        val bitmap = Bitmap.createBitmap(frames[current].width, frames[current].height, Bitmap.Config.ARGB_8888)
+        val bitmap = try {
+            Bitmap.createBitmap(frames[current].width, frames[current].height, Bitmap.Config.ARGB_8888)
+        } catch (_: OutOfMemoryError) {
+            Toast.makeText(this, "No hay memoria para crear otra capa", Toast.LENGTH_LONG).show()
+            return
+        }
         layers.add(activeLayerIndices[current] + 1, PixLayer("Capa ${layers.size + 1}", bitmap))
         activeLayerIndices[current]++
         frames[current] = bitmap
@@ -251,6 +272,32 @@ class MainActivity : Activity() {
         layers.add(to, layer)
         activeLayerIndices[current] = to
         frames[current] = layers[to].bitmap
+        refresh()
+    }
+
+    private fun mergeLayerDown() {
+        val layers = frameLayers[current]
+        val index = activeLayerIndices[current]
+        if (index <= 0) {
+            Toast.makeText(this, "La capa ya está en la base", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val upper = layers[index]
+        val lower = layers[index - 1]
+        try {
+            if (upper.visible && upper.opacity > 0) {
+                val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = upper.opacity.coerceIn(0, 255) }
+                Canvas(lower.bitmap).drawBitmap(upper.bitmap, 0f, 0f, paint)
+            }
+        } catch (_: OutOfMemoryError) {
+            Toast.makeText(this, "No hay memoria para fusionar las capas", Toast.LENGTH_LONG).show()
+            return
+        }
+        layers.removeAt(index)
+        if (!upper.bitmap.isRecycled) upper.bitmap.recycle()
+        activeLayerIndices[current] = index - 1
+        frames[current] = lower.bitmap
+        clearHistory()
         refresh()
     }
 
@@ -413,7 +460,7 @@ class MainActivity : Activity() {
                 setOnClickListener { if (index != current) finishSelectionForFrameChange(); current = index; clearHistory(); refresh() }
             }
             val preview = ImageView(this).apply {
-                setImageBitmap(composeFrame(index))
+                setImageBitmap(composeThumbnail(index))
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setBackgroundColor(Color.rgb(225, 225, 225))
                 contentDescription = "Miniatura del cuadro ${index + 1}"
@@ -1125,6 +1172,7 @@ class MainActivity : Activity() {
             return
         }
         val durations = frameDurations.toList()
+        val savedActiveIndices = activeLayerIndices.toList()
         val projectFps = fps
         val savedOnion = onion
         val previousAlpha = onionPreviousAlpha
@@ -1143,7 +1191,7 @@ class MainActivity : Activity() {
                                 val safeName = layer.name.replace(",", " ").replace("\n", " ").replace("\r", " ").take(32)
                                 metadata.append("LAYER=$frameIndex,$layerIndex,${if (layer.visible) 1 else 0},${layer.opacity},$safeName\n")
                             }
-                            metadata.append("ACTIVE=$frameIndex,${activeLayerIndices.getOrElse(frameIndex) { 0 }}\n")
+                            metadata.append("ACTIVE=$frameIndex,${savedActiveIndices.getOrElse(frameIndex) { 0 }}\n")
                         }
                         zip.putNextEntry(ZipEntry("project.txt"))
                         zip.write(metadata.toString().toByteArray(Charsets.UTF_8))
@@ -1353,6 +1401,7 @@ class MainActivity : Activity() {
         if (frames.isEmpty()) return
         val layers = try { snapshotLayerStacks() } catch (_: Exception) { return }
         val durations = frameDurations.toList()
+        val savedActiveIndices = activeLayerIndices.toList()
         val savedFps = fps
         try {
             val target = autosaveFile()
@@ -1368,7 +1417,7 @@ class MainActivity : Activity() {
                             val safeName = layer.name.replace(",", " ").replace("\n", " ").replace("\r", " ").take(32)
                             metadata.append("LAYER=$frameIndex,$layerIndex,${if (layer.visible) 1 else 0},${layer.opacity},$safeName\n")
                         }
-                        metadata.append("ACTIVE=$frameIndex,${activeLayerIndices.getOrElse(frameIndex) { 0 }}\n")
+                        metadata.append("ACTIVE=$frameIndex,${savedActiveIndices.getOrElse(frameIndex) { 0 }}\n")
                     }
                     zip.putNextEntry(ZipEntry("project.txt"))
                     zip.write(metadata.toString().toByteArray(Charsets.UTF_8))
