@@ -1699,16 +1699,30 @@ class MainActivity : Activity() {
                 val green = Color.green(color)
                 val blue = Color.blue(color)
                 output[y * width + x] = (((66 * red + 129 * green + 25 * blue + 128) shr 8) + 16).coerceIn(0, 255).toByte()
-                if (y % 2 == 0 && x % 2 == 0) {
-                    val u = (((-38 * red - 74 * green + 112 * blue + 128) shr 8) + 128).coerceIn(0, 255).toByte()
-                    val v = (((112 * red - 94 * green - 18 * blue + 128) shr 8) + 128).coerceIn(0, 255).toByte()
-                    if (planar) {
-                        output[uIndex++] = u
-                        output[vIndex++] = v
-                    } else {
-                        output[interleavedIndex++] = u
-                        output[interleavedIndex++] = v
-                    }
+            }
+        }
+        for (y in 0 until height step 2) {
+            for (x in 0 until width step 2) {
+                var red = 0
+                var green = 0
+                var blue = 0
+                for (dy in 0..1) for (dx in 0..1) {
+                    val color = pixels[(y + dy) * width + x + dx]
+                    red += Color.red(color)
+                    green += Color.green(color)
+                    blue += Color.blue(color)
+                }
+                red /= 4
+                green /= 4
+                blue /= 4
+                val u = (((-38 * red - 74 * green + 112 * blue + 128) shr 8) + 128).coerceIn(0, 255).toByte()
+                val v = (((112 * red - 94 * green - 18 * blue + 128) shr 8) + 128).coerceIn(0, 255).toByte()
+                if (planar) {
+                    output[uIndex++] = u
+                    output[vIndex++] = v
+                } else {
+                    output[interleavedIndex++] = u
+                    output[interleavedIndex++] = v
                 }
             }
         }
