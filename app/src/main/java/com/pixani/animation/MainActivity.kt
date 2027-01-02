@@ -205,9 +205,24 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    private fun clearHistory() {
+        undo.forEach { if (!it.isRecycled) it.recycle() }
+        redo.forEach { if (!it.isRecycled) it.recycle() }
+        undo.clear()
+        redo.clear()
+    }
+
+    private fun pushUndoSnapshot() {
+        undo.addLast(frames[current].copy(Bitmap.Config.ARGB_8888, true))
+        while (undo.size > 12) undo.removeFirst().recycle()
+        redo.forEach { if (!it.isRecycled) it.recycle() }
+        redo.clear()
+    }
+
     private fun undoStroke() {
         if (undo.isNotEmpty()) {
             redo.addLast(frames[current].copy(Bitmap.Config.ARGB_8888, true))
+            while (redo.size > 12) redo.removeFirst().recycle()
             frames[current].recycle()
             frames[current] = undo.removeLast()
             refresh()
@@ -217,6 +232,7 @@ class MainActivity : Activity() {
     private fun redoStroke() {
         if (redo.isNotEmpty()) {
             undo.addLast(frames[current].copy(Bitmap.Config.ARGB_8888, true))
+            while (undo.size > 12) undo.removeFirst().recycle()
             frames[current].recycle()
             frames[current] = redo.removeLast()
             refresh()
@@ -344,7 +360,7 @@ class MainActivity : Activity() {
                 contentResolver.openOutputStream(uri)?.use { output ->
                     ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                         zip.putNextEntry(ZipEntry("project.txt"))
-                        zip.write("PIXANI1\\nFPS=${fps}\\nWIDTH=${frames[0].width}\\nHEIGHT=${frames[0].height}\\n".toByteArray())
+                        zip.write("PIXANI1\nFPS=${fps}\nWIDTH=${frames[0].width}\nHEIGHT=${frames[0].height}\n".toByteArray())
                         zip.closeEntry()
                         frames.forEachIndexed { index, bitmap ->
                             zip.putNextEntry(ZipEntry("frames/${index.toString().padStart(5, '0')}.png"))
@@ -355,7 +371,7 @@ class MainActivity : Activity() {
                 }
                 runOnUiThread { Toast.makeText(this, "Proyecto guardado", Toast.LENGTH_LONG).show() }
             } catch (e: Exception) {
-                runOnUiThread { Toast.makeText(this, "Error guardando: \${e.message}", Toast.LENGTH_LONG).show() }
+                runOnUiThread { Toast.makeText(this, "Error guardando: ${e.message}", Toast.LENGTH_LONG).show() }
             }
         }.start()
     }
@@ -370,7 +386,9 @@ class MainActivity : Activity() {
                         while (true) {
                             val entry = zip.nextEntry ?: break
                             if (entry.name == "project.txt") {
-                                val text = zip.readBytes().toString(Charsets.UTF_8)
+                                val bytes = ByteArrayOutputStream()
+                                zip.copyTo(bytes)
+                                val text = bytes.toString(Charsets.UTF_8.name())
                                 loadedFps = Regex("FPS=(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 12
                             } else if (entry.name.startsWith("frames/") && entry.name.endsWith(".png")) {
                                 val bytes = ByteArrayOutputStream()
@@ -393,14 +411,74 @@ class MainActivity : Activity() {
                         current = 0
                         undo.clear()
                         refresh()
-                        Toast.makeText(this, "Proyecto abierto: \${frames.size} cuadros", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Proyecto abierto: ${frames.size} cuadros", Toast.LENGTH_LONG).show()
                     } else Toast.makeText(this, "Archivo PixAni no válido", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
                 loaded.forEach { it.recycle() }
-                runOnUiThread { Toast.makeText(this, "No se pudo abrir: \${e.message}", Toast.LENGTH_LONG).show() }
+                runOnUiThread { Toast.makeText(this, "No se pudo abrir: ${e.message}", Toast.LENGTH_LONG).show() }
             }
         }.start()
+    }
+
+    private fun autosaveFile() = java.io.File(filesDir, "pixani_autosave.pixani")
+
+    private fun saveAutosave() {
+        try {
+            java.io.FileOutputStream(autosaveFile()).use { output ->
+                ZipOutputStream(BufferedOutputStream(output)).use { zip ->
+                    zip.putNextEntry(ZipEntry("project.txt"))
+                    zip.write("PIXANI1\nFPS=${fps}\nWIDTH=${frames[0].width}\nHEIGHT=${frames[0].height}\n".toByteArray())
+                    zip.closeEntry()
+                    frames.forEachIndexed { index, bitmap ->
+                        zip.putNextEntry(ZipEntry("frames/${index.toString().padStart(5, '0')}.png"))
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)
+                        zip.closeEntry()
+                    }
+                }
+            }
+        } catch (_: Exception) { }
+    }
+
+    private fun restoreAutosave() {
+        val file = autosaveFile()
+        if (!file.exists()) return
+        try {
+            val restored = mutableListOf<Bitmap>()
+            java.io.FileInputStream(file).use { input ->
+                ZipInputStream(input).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        if (entry.name.startsWith("frames/") && entry.name.endsWith(".png")) {
+                            val bytes = ByteArrayOutputStream()
+                            zip.copyTo(bytes)
+                            BitmapFactory.decodeByteArray(bytes.toByteArray(), 0, bytes.size())?.let {
+                                restored.add(it.copy(Bitmap.Config.ARGB_8888, true))
+                                it.recycle()
+                            }
+                        } else if (entry.name == "project.txt") {
+                            val bytes = ByteArrayOutputStream()
+                            zip.copyTo(bytes)
+                            fps = Regex("FPS=(\\d+)").find(bytes.toString(Charsets.UTF_8.name()))?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 30) ?: fps
+                        }
+                        zip.closeEntry()
+                    }
+                }
+            }
+            if (restored.isNotEmpty()) {
+                frames.forEach { it.recycle() }
+                frames.clear()
+                frames.addAll(restored)
+                current = 0
+                refresh()
+                Toast.makeText(this, "Proyecto recuperado automáticamente", Toast.LENGTH_LONG).show()
+            }
+        } catch (_: Exception) { }
+    }
+
+    override fun onPause() {
+        if (::canvasView.isInitialized && frames.isNotEmpty()) saveAutosave()
+        super.onPause()
     }
 
     private fun exportFrames() {
@@ -437,6 +515,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         playing = false
         handler.removeCallbacksAndMessages(null)
+        saveAutosave()
         super.onDestroy()
     }
 
@@ -534,8 +613,7 @@ class MainActivity : Activity() {
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     if (event.x < left || event.x > left + side || event.y < top || event.y > top + side) return false
-                    undo.addLast(frames[current].copy(Bitmap.Config.ARGB_8888, true))
-                    while (undo.size > 12) undo.removeFirst().recycle()
+                    pushUndoSnapshot()
                     lastX = x; lastY = y; startX = x; startY = y; drawing = true
                     if (toolMode == 5) {
                         brushColor = frames[current].getPixel(x.toInt().coerceIn(0, frames[current].width - 1), y.toInt().coerceIn(0, frames[current].height - 1))
