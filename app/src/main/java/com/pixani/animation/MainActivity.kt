@@ -40,6 +40,8 @@ class MainActivity : Activity() {
     private var brushWidth = 7f
     private var fps = 12
     private var onion = true
+    private var onionPreviousAlpha = 45
+    private var onionNextAlpha = 28
     private var showRuler = true
     private var showGrid = false
     private var symmetry = false
@@ -561,6 +563,46 @@ class MainActivity : Activity() {
         override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { onChange() }
         override fun onStartTrackingTouch(seekBar: SeekBar?) {}
         override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+    }
+
+    private fun showOnionSettings() {
+        val previous = SeekBar(this).apply { max = 255; progress = onionPreviousAlpha }
+        val next = SeekBar(this).apply { max = 255; progress = onionNextAlpha }
+        val previousLabel = TextView(this).apply { setTextColor(Color.WHITE); text = "Fotograma anterior: $onionPreviousAlpha" }
+        val nextLabel = TextView(this).apply { setTextColor(Color.WHITE); text = "Fotograma siguiente: $onionNextAlpha" }
+        previous.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                previousLabel.text = "Fotograma anterior: $value"
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) {}
+            override fun onStopTrackingTouch(bar: SeekBar?) {}
+        })
+        next.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                nextLabel.text = "Fotograma siguiente: $value"
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) {}
+            override fun onStopTrackingTouch(bar: SeekBar?) {}
+        })
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(previousLabel); addView(previous)
+            addView(nextLabel); addView(next)
+        }
+        AlertDialog.Builder(this).setTitle("Papel cebolla")
+            .setView(panel)
+            .setPositiveButton("Aplicar") { _, _ ->
+                onionPreviousAlpha = previous.progress
+                onionNextAlpha = next.progress
+                refresh()
+            }
+            .setNeutralButton("Restablecer") { _, _ ->
+                onionPreviousAlpha = 45
+                onionNextAlpha = 28
+                refresh()
+            }
+            .setNegativeButton("Cancelar", null).show()
     }
 
     private fun showBrushOptions() {
@@ -1107,11 +1149,11 @@ class MainActivity : Activity() {
                 y += cell; row++
             }
             if (onion && current > 0) {
-                canvasPaint.alpha = 45
+                canvasPaint.alpha = onionPreviousAlpha
                 canvas.drawBitmap(frames[current - 1], null, dest, canvasPaint)
             }
             if (onion && current < frames.lastIndex) {
-                canvasPaint.alpha = 28
+                canvasPaint.alpha = onionNextAlpha
                 canvas.drawBitmap(frames[current + 1], null, dest, canvasPaint)
             }
             canvasPaint.alpha = 255
