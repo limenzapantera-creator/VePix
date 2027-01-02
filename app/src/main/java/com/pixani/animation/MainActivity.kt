@@ -1120,32 +1120,53 @@ class MainActivity : Activity() {
     }
 
     private fun writeProject(uri: Uri) {
-        val snapshot = try { snapshotFrames() } catch (e: Exception) {
-            Toast.makeText(this, "No se pudo preparar el proyecto: ${e.message}", Toast.LENGTH_LONG).show()
+        val layers = try { snapshotLayerStacks() } catch (e: Exception) {
+            Toast.makeText(this, "No se pudo preparar el proyecto: \${e.message}", Toast.LENGTH_LONG).show()
             return
         }
-        val copies = snapshot.first
-        val durations = snapshot.second
+        val durations = frameDurations.toList()
         val projectFps = fps
+        val savedOnion = onion
+        val previousAlpha = onionPreviousAlpha
+        val nextAlpha = onionNextAlpha
         Thread {
+            val composites = mutableListOf<Bitmap>()
             try {
                 contentResolver.openOutputStream(uri)?.use { output ->
                     ZipOutputStream(BufferedOutputStream(output)).use { zip ->
+                        val metadata = StringBuilder()
+                        metadata.append("PIXANI3\nFPS=$projectFps\nWIDTH=480\nHEIGHT=480\n")
+                        metadata.append("DURATIONS=\${durations.joinToString(",")}\n")
+                        metadata.append("ONION=\${if (savedOnion) 1 else 0}\nONION_PREV=$previousAlpha\nONION_NEXT=$nextAlpha\nLAYERS=1\n")
+                        layers.forEachIndexed { frameIndex, frameLayersSnapshot ->
+                            frameLayersSnapshot.forEachIndexed { layerIndex, layer ->
+                                val safeName = layer.name.replace(",", " ").replace("\n", " ").replace("\r", " ").take(32)
+                                metadata.append("LAYER=$frameIndex,$layerIndex,\${if (layer.visible) 1 else 0},\${layer.opacity},$safeName\n")
+                            }
+                        }
                         zip.putNextEntry(ZipEntry("project.txt"))
-                        zip.write("PIXANI2\nFPS=$projectFps\nWIDTH=${copies[0].width}\nHEIGHT=${copies[0].height}\nDURATIONS=${durations.joinToString(",")}\nONION=${if (onion) 1 else 0}\nONION_PREV=$onionPreviousAlpha\nONION_NEXT=$onionNextAlpha\n".toByteArray())
+                        zip.write(metadata.toString().toByteArray(Charsets.UTF_8))
                         zip.closeEntry()
-                        copies.forEachIndexed { index, bitmap ->
-                            zip.putNextEntry(ZipEntry("frames/${index.toString().padStart(5, '0')}.png"))
-                            bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)
+                        layers.forEachIndexed { frameIndex, frameLayersSnapshot ->
+                            frameLayersSnapshot.forEachIndexed { layerIndex, layer ->
+                                zip.putNextEntry(ZipEntry("layers/\${frameIndex.toString().padStart(5, '0')}/\${layerIndex.toString().padStart(2, '0')}.png"))
+                                if (!layer.bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)) throw IllegalStateException("No se pudo codificar una capa")
+                                zip.closeEntry()
+                            }
+                            val composite = composeLayers(frameLayersSnapshot, 480, 480)
+                            composites += composite
+                            zip.putNextEntry(ZipEntry("frames/\${frameIndex.toString().padStart(5, '0')}.png"))
+                            if (!composite.compress(Bitmap.CompressFormat.PNG, 100, zip)) throw IllegalStateException("No se pudo codificar un fotograma")
                             zip.closeEntry()
                         }
                     }
                 } ?: throw IllegalStateException("No se pudo abrir el destino")
-                runOnUiThread { Toast.makeText(this, "Proyecto guardado", Toast.LENGTH_LONG).show() }
+                runOnUiThread { Toast.makeText(this, "Proyecto con capas guardado", Toast.LENGTH_LONG).show() }
             } catch (e: Exception) {
-                runOnUiThread { Toast.makeText(this, "Error guardando: ${e.message}", Toast.LENGTH_LONG).show() }
+                runOnUiThread { Toast.makeText(this, "Error guardando: \${e.message}", Toast.LENGTH_LONG).show() }
             } finally {
-                copies.forEach { if (!it.isRecycled) it.recycle() }
+                composites.forEach { if (!it.isRecycled) it.recycle() }
+                releaseLayerSnapshots(layers)
             }
         }.start()
     }
