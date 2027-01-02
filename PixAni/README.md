@@ -1,20 +1,40 @@
 # PixAni
 
-PixAni is a native Android frame-by-frame 2D animation editor.
+PixAni es un editor de animación 2D nativo para Android, desarrollado en Kotlin. El proyecto está pensado para funcionar en teléfonos modestos y no utiliza WebView.
 
-## Current prototype
-- Native Android/Kotlin project (no WebView).
-- Transparent drawing canvas with a digital round brush.
-- Frame creation, duplication, deletion and frame selection.
-- Onion-skin preview of the previous frame.
-- Playback preview with adjustable FPS (1–30).
-- Video import through Android's document picker, extracting editable frames.
-- PNG frame-sequence export as a ZIP archive.
-- GitHub Actions workflow builds a debug APK.
+## Funciones implementadas en el código
 
-## Build
-The GitHub Actions workflow runs `gradle assembleDebug` with JDK 17 and Android SDK.
-The APK is uploaded as the `PixAni-debug` workflow artifact.
+- Lienzo transparente de 480 × 480 píxeles.
+- Dibujo con pincel redondo y borrador.
+- Herramientas de línea, rectángulo y óvalo.
+- Paleta de colores y selector de color mediante cuentagotas.
+- Relleno por áreas contiguas.
+- Dibujo simétrico horizontal.
+- Regla y cuadrícula superpuestas.
+- Zoom táctil, desplazamiento de vista y ajuste de zoom.
+- Papel cebolla del fotograma anterior y siguiente.
+- Crear, duplicar, eliminar, seleccionar y reordenar fotogramas.
+- Duración individual por fotograma y control de FPS.
+- Deshacer y rehacer con historial limitado.
+- Importación de vídeos como secuencia de fotogramas, con límite de 60 cuadros y reducción de resolución para moderar el uso de memoria.
+- Importación de imágenes como nuevos fotogramas.
+- Guardado y apertura de proyectos `.pixani` mediante ZIP.
+- Recuperación automática local.
+- Exportación de fotogramas PNG en ZIP.
+- Exportación de hoja de sprites PNG.
 
-## Planned next work
-MP4 export, persistent editable project files, zoom/pan, ruler and guides, selection tools, improved timeline thumbnails and memory-efficient video frame storage.
+## Estado de desarrollo
+
+Estas funciones están presentes en el código fuente, pero todavía requieren compilación y pruebas en dispositivos Android para confirmar su funcionamiento real.
+
+## Pendiente
+
+- Sistema completo de capas independientes por fotograma, con visibilidad y opacidad.
+- Selección rectangular y transformación de regiones.
+- Exportación de vídeo MP4.
+- Revisión integral de accesibilidad, memoria y estabilidad.
+- Pruebas de compatibilidad y migración de proyectos.
+
+## Compilación
+
+El proyecto Android se encuentra en `app/`. La compilación se mantiene manual para evitar ejecuciones automáticas durante el desarrollo. No se debe considerar una versión APK terminada hasta superar compilación y pruebas funcionales.
