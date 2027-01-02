@@ -334,8 +334,11 @@ class MainActivity : Activity() {
         }
         val copy = try {
             Bitmap.createBitmap(frames[current], source.left, source.top, source.width(), source.height())
-        } catch (_: Exception) {
+        } catch (_: OutOfMemoryError) {
             Toast.makeText(this, "No hay memoria suficiente para duplicar la selección", Toast.LENGTH_LONG).show()
+            return
+        } catch (_: Exception) {
+            Toast.makeText(this, "La selección no se pudo copiar", Toast.LENGTH_LONG).show()
             return
         }
         val dx = min(12, frames[current].width - source.right)
@@ -1394,8 +1397,15 @@ class MainActivity : Activity() {
                             val t = selected.top.coerceIn(0, frames[current].height - 1)
                             val r = selected.right.coerceIn(l + 1, frames[current].width)
                             val b = selected.bottom.coerceIn(t + 1, frames[current].height)
-                            selectionBitmap?.recycle()
-                            selectionBitmap = Bitmap.createBitmap(frames[current], l, t, r - l, b - t)
+                            val extracted = try {
+                                Bitmap.createBitmap(frames[current], l, t, r - l, b - t)
+                            } catch (_: OutOfMemoryError) {
+                                Toast.makeText(this@MainActivity, "No hay memoria para mover esa selección.", Toast.LENGTH_LONG).show()
+                                drawing = false
+                                return true
+                            }
+                            selectionBitmap?.let { if (!it.isRecycled) it.recycle() }
+                            selectionBitmap = extracted
                             val clear = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
                             Canvas(frames[current]).drawRect(l.toFloat(), t.toFloat(), r.toFloat(), b.toFloat(), clear)
                             selectionRect = Rect(l, t, r, b)
