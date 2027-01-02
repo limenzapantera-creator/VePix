@@ -1576,14 +1576,14 @@ class MainActivity : Activity() {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val maxDecodeDimension = max(targetWidth, targetHeight).coerceIn(64, 960)
         var sample = 1
-        while (bounds.outWidth / sample > 960 || bounds.outHeight / sample > 960) sample *= 2
+        while (bounds.outWidth / sample > maxDecodeDimension || bounds.outHeight / sample > maxDecodeDimension) sample *= 2
         val options = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
-        // PixAni's drawing tools, hit testing and imports use a consistent 480×480 canvas.
         // Normalize legacy or externally-created project frames to the saved canvas dimensions.
         if (decoded.width == targetWidth && decoded.height == targetHeight) return decoded
         return try {
