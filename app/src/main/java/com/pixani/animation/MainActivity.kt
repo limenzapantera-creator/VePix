@@ -2165,8 +2165,19 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         playing = false
         handler.removeCallbacksAndMessages(null)
-        // onPause() already writes the autosave. Repeating the full ZIP snapshot
-        // here doubled peak memory and could freeze or crash low-memory devices.
+        // onPause() writes the autosave. Release native bitmap memory here without
+        // creating another snapshot or recycling the same active-layer alias twice.
+        frameLayers.forEach { layers ->
+            layers.forEach { layer -> if (!layer.bitmap.isRecycled) layer.bitmap.recycle() }
+        }
+        frameLayers.clear()
+        frames.clear()
+        undo.forEach { if (!it.isRecycled) it.recycle() }
+        redo.forEach { if (!it.isRecycled) it.recycle() }
+        undo.clear()
+        redo.clear()
+        selectionBitmap?.let { if (!it.isRecycled) it.recycle() }
+        selectionBitmap = null
         super.onDestroy()
     }
 
