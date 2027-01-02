@@ -100,6 +100,8 @@ class MainActivity : Activity() {
         tools.addView(button("Línea") { eraser = false; toolMode = 1 })
         tools.addView(button("Rect.") { eraser = false; toolMode = 2 })
         tools.addView(button("Óvalo") { eraser = false; toolMode = 3 })
+        tools.addView(button("Relleno") { eraser = false; toolMode = 4 })
+        tools.addView(button("Cuentagotas") { eraser = false; toolMode = 5 })
         tools.addView(button("Regla") { showRuler = !showRuler; refresh() })
         tools.addView(button("Cuadrícula") { showGrid = !showGrid; refresh() })
         tools.addView(button("Color") { showColorDialog() })
@@ -207,6 +209,32 @@ class MainActivity : Activity() {
             frames[current] = redo.removeLast()
             refresh()
         } else Toast.makeText(this, "No hay cambios para rehacer", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun floodFill(bitmap: Bitmap, sx: Int, sy: Int, color: Int) {
+        if (sx !in 0 until bitmap.width || sy !in 0 until bitmap.height) return
+        val target = bitmap.getPixel(sx, sy)
+        if (target == color) return
+        val w = bitmap.width
+        val h = bitmap.height
+        val pixels = IntArray(w * h)
+        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        val stack = java.util.ArrayDeque<Int>()
+        stack.add(sy * w + sx)
+        var changed = 0
+        while (stack.isNotEmpty() && changed < pixels.size) {
+            val pos = stack.removeLast()
+            if (pixels[pos] != target) continue
+            pixels[pos] = color
+            changed++
+            val x = pos % w
+            val y = pos / w
+            if (x > 0 && pixels[pos - 1] == target) stack.add(pos - 1)
+            if (x < w - 1 && pixels[pos + 1] == target) stack.add(pos + 1)
+            if (y > 0 && pixels[pos - w] == target) stack.add(pos - w)
+            if (y < h - 1 && pixels[pos + w] == target) stack.add(pos + w)
+        }
+        bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
     }
 
     private fun showColorDialog() {
@@ -478,6 +506,20 @@ class MainActivity : Activity() {
                     undo.addLast(frames[current].copy(Bitmap.Config.ARGB_8888, true))
                     while (undo.size > 12) undo.removeFirst().recycle()
                     lastX = x; lastY = y; startX = x; startY = y; drawing = true
+                    if (toolMode == 5) {
+                        brushColor = frames[current].getPixel(x.toInt().coerceIn(0, frames[current].width - 1), y.toInt().coerceIn(0, frames[current].height - 1))
+                        undo.removeLast().recycle()
+                        drawing = false
+                        invalidate()
+                        return true
+                    }
+                    if (toolMode == 4) {
+                        undo.removeLast().recycle()
+                        floodFill(frames[current], x.toInt(), y.toInt(), brushColor)
+                        drawing = false
+                        invalidate()
+                        return true
+                    }
                     if (toolMode == 0) {
                         paint.color = if (eraser) Color.TRANSPARENT else brushColor
                         paint.xfermode = if (eraser) PorterDuffXfermode(PorterDuff.Mode.CLEAR) else null
