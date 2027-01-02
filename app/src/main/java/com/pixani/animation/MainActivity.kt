@@ -1384,51 +1384,102 @@ class MainActivity : Activity() {
         val file = autosaveFile()
         if (!file.exists()) return
         val restored = mutableListOf<Bitmap>()
+        val restoredLayerBitmaps = mutableMapOf<Int, MutableMap<Int, Bitmap>>()
+        val layerMetadata = mutableMapOf<Pair<Int, Int>, Triple<String, Boolean, Int>>()
         try {
             val restoredDurations = mutableListOf<Int>()
             var restoredFps = fps
+            var containsLayers = false
             java.io.FileInputStream(file).use { input ->
                 ZipInputStream(input).use { zip ->
                     while (true) {
                         val entry = zip.nextEntry ?: break
-                        if (entry.name.startsWith("frames/") && entry.name.endsWith(".png")) {
-                            if (restored.size >= 120) throw IllegalArgumentException("El autoguardado supera 120 fotogramas")
-                            val bytes = readZipEntryLimited(zip)
-                            decodeProjectBitmap(bytes)?.let { restored.add(it) }
-                        } else if (entry.name == "project.txt") {
-                            val metadata = readZipEntryLimited(zip).toString(Charsets.UTF_8.name())
-                            restoredFps = Regex("FPS=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 30) ?: restoredFps
-                            val durationLine = Regex("DURATIONS=([0-9,]+)").find(metadata)?.groupValues?.get(1)
-                            if (durationLine != null) restoredDurations.addAll(durationLine.split(",").mapNotNull { it.toIntOrNull()?.coerceIn(16, 10000) })
+                        when {
+                            entry.name == "project.txt" -> {
+                                val metadata = readZipEntryLimited(zip).toString(Charsets.UTF_8.name())
+                                restoredFps = Regex("FPS=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 30) ?: restoredFps
+                                val durationLine = Regex("DURATIONS=([0-9,]+)").find(metadata)?.groupValues?.get(1)
+                                if (durationLine != null) restoredDurations.addAll(durationLine.split(",").mapNotNull { it.toIntOrNull()?.coerceIn(16, 10000) })
+                                onion = Regex("ONION=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.let { it != 0 } ?: onion
+                                onionPreviousAlpha = Regex("ONION_PREV=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 255) ?: onionPreviousAlpha
+                                onionNextAlpha = Regex("ONION_NEXT=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 255) ?: onionNextAlpha
+                                containsLayers = Regex("LAYERS=1").containsMatchIn(metadata)
+                                metadata.lineSequence().filter { it.startsWith("LAYER=") }.forEach { line ->
+                                    val parts = line.removePrefix("LAYER=").split(",", limit = 5)
+                                    if (parts.size == 5) {
+                                        val frameIndex = parts[0].toIntOrNull()
+                                        val layerIndex = parts[1].toIntOrNull()
+                                        if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120 && layerIndex in 0 until 12) {
+                                            layerMetadata[frameIndex to layerIndex] = Triple(parts[4].take(32).ifBlank { "Capa \${layerIndex + 1}" }, parts[2] == "1", parts[3].toIntOrNull()?.coerceIn(0, 255) ?: 255)
+                                        }
+                                    }
+                                }
+                            }
+                            entry.name.startsWith("layers/") && entry.name.endsWith(".png") -> {
+                                val parts = entry.name.split("/")
+                                val frameIndex = parts.getOrNull(1)?.toIntOrNull()
+                                val layerIndex = parts.getOrNull(2)?.removeSuffix(".png")?.toIntOrNull()
+                                if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120 && layerIndex in 0 until 12) {
+                                    val frameMap = restoredLayerBitmaps.getOrPut(frameIndex) { mutableMapOf() }
+                                    if (frameMap.size < 12) decodeProjectBitmap(readZipEntryLimited(zip))?.let { frameMap[layerIndex] = it }
+                                }
+                            }
+                            entry.name.startsWith("frames/") && entry.name.endsWith(".png") -> {
+                                if (!containsLayers && restored.size < 120) decodeProjectBitmap(readZipEntryLimited(zip))?.let { restored.add(it) }
+                            }
                         }
                         zip.closeEntry()
                     }
                 }
             }
-            if (restored.isNotEmpty()) {
+            val rebuiltLayers = mutableListOf<MutableList<PixLayer>>()
+            if (containsLayers && restoredLayerBitmaps.isNotEmpty()) {
+                val maxFrame = restoredLayerBitmaps.keys.maxOrNull() ?: -1
+                for (frameIndex in 0..maxFrame) {
+                    val layers = mutableListOf<PixLayer>()
+                    restoredLayerBitmaps[frameIndex]?.toSortedMap()?.forEach { (layerIndex, bitmap) ->
+                        val meta = layerMetadata[frameIndex to layerIndex]
+                        layers += PixLayer(meta?.first ?: "Capa \${layerIndex + 1}", bitmap, meta?.second ?: true, meta?.third ?: 255)
+                    }
+                    if (layers.isNotEmpty()) rebuiltLayers += layers
+                }
+            }
+            if (rebuiltLayers.isNotEmpty() || restored.isNotEmpty()) {
+                restored.forEach { if (!it.isRecycled) it.recycle() }
                 frameLayers.forEach { layers -> layers.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() } }
                 frameLayers.clear()
                 activeLayerIndices.clear()
                 frames.clear()
-                restored.forEach { bitmap ->
-                    frameLayers += mutableListOf(PixLayer("Capa 1", bitmap))
-                    activeLayerIndices += 0
-                    frames += bitmap
+                if (rebuiltLayers.isNotEmpty()) {
+                    rebuiltLayers.forEach { layers ->
+                        frameLayers += layers
+                        activeLayerIndices += 0
+                        frames += layers[0].bitmap
+                    }
+                } else {
+                    restored.forEach { bitmap ->
+                        frameLayers += mutableListOf(PixLayer("Capa 1", bitmap))
+                        activeLayerIndices += 0
+                        frames += bitmap
+                    }
                 }
                 fps = restoredFps
                 frameDurations.clear()
-                frameDurations.addAll(restored.indices.map { restoredDurations.getOrNull(it) ?: (1000 / fps).coerceIn(16, 10000) })
+                frameDurations.addAll(frames.indices.map { restoredDurations.getOrNull(it) ?: (1000 / fps).coerceIn(16, 10000) })
                 clearHistory()
                 current = 0
                 refresh()
-                Toast.makeText(this, "Proyecto recuperado automáticamente", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Proyecto recuperado automáticamente con capas", Toast.LENGTH_LONG).show()
             } else {
                 restored.forEach { if (!it.isRecycled) it.recycle() }
+                restoredLayerBitmaps.values.flatMap { it.values }.forEach { if (!it.isRecycled) it.recycle() }
             }
         } catch (_: OutOfMemoryError) {
             restored.forEach { if (!it.isRecycled) it.recycle() }
+            restoredLayerBitmaps.values.flatMap { it.values }.forEach { if (!it.isRecycled) it.recycle() }
         } catch (_: Exception) {
             restored.forEach { if (!it.isRecycled) it.recycle() }
+            restoredLayerBitmaps.values.flatMap { it.values }.forEach { if (!it.isRecycled) it.recycle() }
         }
     }
 
