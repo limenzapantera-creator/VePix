@@ -23,7 +23,7 @@ PixAni es un editor de animación 2D nativo para Android, desarrollado en Kotlin
 - Guardado y apertura de proyectos `.pixani` mediante ZIP.
 - Recuperación automática local.
 - Exportación de fotogramas PNG en ZIP.
-- Exportación de hoja de sprites PNG con metadatos de secuencia.
+- Exportación de hoja de sprites PNG con metadatos de secuencia y dimensiones limitadas a 4096 × 4096 para contener el uso de memoria.
 
 ## Estado de desarrollo
 
