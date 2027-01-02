@@ -1717,7 +1717,7 @@ class MainActivity : Activity() {
 
     private fun writeMp4(uri: Uri) {
         val snapshot = try { snapshotFrames() } catch (e: Exception) {
-            Toast.makeText(this, "No se pudo preparar el vídeo: \${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "No se pudo preparar el vídeo: ${e.message}", Toast.LENGTH_LONG).show()
             return
         }
         val bitmaps = snapshot.first
@@ -1725,7 +1725,7 @@ class MainActivity : Activity() {
         val exportFps = fps.coerceIn(1, 30)
         Toast.makeText(this, "Codificando vídeo MP4…", Toast.LENGTH_SHORT).show()
         Thread {
-            val temporary = java.io.File(cacheDir, "pixani_export_\${System.currentTimeMillis()}.mp4")
+            val temporary = java.io.File(cacheDir, "pixani_export_${System.currentTimeMillis()}.mp4")
             var encoder: MediaCodec? = null
             var muxer: MediaMuxer? = null
             var muxerStarted = false
@@ -1795,7 +1795,7 @@ class MainActivity : Activity() {
                         drain(false)
                         inputIndex = candidate.dequeueInputBuffer(10_000)
                     }
-                    if (inputIndex < 0) throw IllegalStateException("El codificador no aceptó el fotograma \${index + 1}")
+                    if (inputIndex < 0) throw IllegalStateException("El codificador no aceptó el fotograma ${index + 1}")
                     val input = candidate.getInputBuffer(inputIndex)
                         ?: throw IllegalStateException("No se pudo reservar memoria de entrada")
                     input.clear()
@@ -1822,8 +1822,10 @@ class MainActivity : Activity() {
                     temporary.inputStream().use { input -> input.copyTo(output) }
                 } ?: throw IllegalStateException("No se pudo guardar el archivo MP4")
                 runOnUiThread { Toast.makeText(this, "Vídeo MP4 exportado correctamente", Toast.LENGTH_LONG).show() }
+            } catch (error: OutOfMemoryError) {
+                runOnUiThread { Toast.makeText(this, "No hay memoria suficiente para codificar el MP4. Reduce los fotogramas.", Toast.LENGTH_LONG).show() }
             } catch (error: Exception) {
-                runOnUiThread { Toast.makeText(this, "No se pudo exportar MP4: \${error.message}", Toast.LENGTH_LONG).show() }
+                runOnUiThread { Toast.makeText(this, "No se pudo exportar MP4: ${error.message}", Toast.LENGTH_LONG).show() }
             } finally {
                 try { if (muxerStarted) muxer?.stop() } catch (_: Exception) {}
                 try { muxer?.release() } catch (_: Exception) {}
