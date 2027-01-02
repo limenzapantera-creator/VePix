@@ -313,7 +313,7 @@ class MainActivity : Activity() {
             return
         }
         commitSelectionMove()
-        pushUndoSnapshot()
+        if (!pushUndoSnapshot()) return
         val clear = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
         Canvas(frames[current]).drawRect(selected, clear)
         selectionRect = null
@@ -341,7 +341,10 @@ class MainActivity : Activity() {
         val dx = min(12, frames[current].width - source.right)
         val dy = min(12, frames[current].height - source.bottom)
         val target = Rect(source).apply { offset(if (dx > 0) dx else -min(12, source.left), if (dy > 0) dy else -min(12, source.top)) }
-        pushUndoSnapshot()
+        if (!pushUndoSnapshot()) {
+            copy.recycle()
+            return
+        }
         Canvas(frames[current]).drawBitmap(copy, null, target, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
         copy.recycle()
         selectionRect = target
@@ -402,7 +405,10 @@ class MainActivity : Activity() {
             val target = RectF(cx - outW / 2f, cy - outH / 2f, cx + outW / 2f, cy + outH / 2f)
             val clipped = Rect(target.left.toInt().coerceAtLeast(0), target.top.toInt().coerceAtLeast(0),
                 target.right.toInt().coerceAtMost(frames[current].width), target.bottom.toInt().coerceAtMost(frames[current].height))
-            pushUndoSnapshot()
+            if (!pushUndoSnapshot()) {
+                transformed.recycle()
+                return@setItems
+            }
             val clear = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
             Canvas(frames[current]).drawRect(bounds, clear)
             if (!clipped.isEmpty) {
@@ -427,7 +433,7 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Limpiar") { _, _ ->
                 finishSelectionForFrameChange()
-                pushUndoSnapshot()
+                if (!pushUndoSnapshot()) return@setPositiveButton
                 frames[current].eraseColor(Color.TRANSPARENT)
                 refresh()
             }.show()
@@ -495,18 +501,19 @@ class MainActivity : Activity() {
         movingSelection = false
     }
 
-    private fun pushUndoSnapshot() {
+    private fun pushUndoSnapshot(): Boolean {
         val snapshot = try {
             frames[current].copy(Bitmap.Config.ARGB_8888, true)
                 ?: throw OutOfMemoryError("No se pudo crear la copia")
         } catch (_: OutOfMemoryError) {
             Toast.makeText(this, "Memoria insuficiente para guardar el historial. Cierra otras apps.", Toast.LENGTH_LONG).show()
-            return
+            return false
         }
         undo.addLast(snapshot)
         while (undo.size > 12) undo.removeFirst().recycle()
         redo.forEach { if (!it.isRecycled) it.recycle() }
         redo.clear()
+        return true
     }
 
     private fun undoStroke() {
@@ -577,7 +584,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Transformar fotograma")
             .setItems(actions) { _, which ->
                 finishSelectionForFrameChange()
-                pushUndoSnapshot()
+                if (!pushUndoSnapshot()) return@setItems
                 val source = frames[current]
                 val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
                 val matrix = Matrix()
@@ -1376,13 +1383,13 @@ class MainActivity : Activity() {
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     if (event.x < canvasLeft || event.x > canvasLeft + scaledSide || event.y < canvasTop || event.y > canvasTop + scaledSide) return false
-                    if (toolMode != 6 && toolMode != 5 && toolMode != 7) pushUndoSnapshot()
+                    if (toolMode != 6 && toolMode != 5 && toolMode != 7 && !pushUndoSnapshot()) return true
                     lastX = x; lastY = y; startX = x; startY = y; lastTouchX = event.x; lastTouchY = event.y; drawing = true
                     if (toolMode == 6) return true
                     if (toolMode == 7) {
                         val selected = selectionRect
                         if (selected != null && x >= selected.left && x <= selected.right && y >= selected.top && y <= selected.bottom) {
-                            pushUndoSnapshot()
+                            if (!pushUndoSnapshot()) return true
                             val l = selected.left.coerceIn(0, frames[current].width - 1)
                             val t = selected.top.coerceIn(0, frames[current].height - 1)
                             val r = selected.right.coerceIn(l + 1, frames[current].width)
