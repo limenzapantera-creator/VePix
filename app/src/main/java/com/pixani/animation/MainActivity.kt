@@ -612,7 +612,16 @@ class MainActivity : Activity() {
             return
         }
         finishSelectionForFrameChange()
-        val blank = Bitmap.createBitmap(frames[current].width, frames[current].height, Bitmap.Config.ARGB_8888)
+        if (!canAllocateBitmaps(1, frames[current].width, frames[current].height)) {
+            Toast.makeText(this, "Memoria insuficiente para añadir otro fotograma", Toast.LENGTH_LONG).show()
+            return
+        }
+        val blank = try {
+            Bitmap.createBitmap(frames[current].width, frames[current].height, Bitmap.Config.ARGB_8888)
+        } catch (_: OutOfMemoryError) {
+            Toast.makeText(this, "No hay memoria para añadir otro fotograma", Toast.LENGTH_LONG).show()
+            return
+        }
         frames.add(current + 1, blank)
         frameLayers.add(current + 1, mutableListOf(PixLayer("Capa 1", blank)))
         activeLayerIndices.add(current + 1, 0)
@@ -1420,7 +1429,7 @@ class MainActivity : Activity() {
                                     val layerIndex = parts.getOrNull(2)?.removeSuffix(".png")?.toIntOrNull()
                                     if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120 && layerIndex in 0 until 12) {
                                         val frameMap = loadedLayerBitmaps.getOrPut(frameIndex) { mutableMapOf() }
-                                        if (frameMap.size < 12) {
+                                        if (frameMap.size < 12 && !frameMap.containsKey(layerIndex)) {
                                             val bitmap = decodeProjectBitmap(readZipEntryLimited(zip), loadedWidth, loadedHeight)
                                             if (bitmap != null) frameMap[layerIndex] = bitmap
                                         }
@@ -1655,7 +1664,9 @@ class MainActivity : Activity() {
                                 val layerIndex = parts.getOrNull(2)?.removeSuffix(".png")?.toIntOrNull()
                                 if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120 && layerIndex in 0 until 12) {
                                     val frameMap = restoredLayerBitmaps.getOrPut(frameIndex) { mutableMapOf() }
-                                    if (frameMap.size < 12) decodeProjectBitmap(readZipEntryLimited(zip), restoredWidth, restoredHeight)?.let { frameMap[layerIndex] = it }
+                                    if (frameMap.size < 12 && !frameMap.containsKey(layerIndex)) {
+                                        decodeProjectBitmap(readZipEntryLimited(zip), restoredWidth, restoredHeight)?.let { frameMap[layerIndex] = it }
+                                    }
                                 }
                             }
                             entry.name.startsWith("frames/") && entry.name.endsWith(".png") -> {
