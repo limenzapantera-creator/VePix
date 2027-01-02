@@ -61,6 +61,7 @@ class MainActivity : Activity() {
         frames += Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
         buildUi()
         refresh()
+        restoreAutosave()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -160,7 +161,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 setPadding(dp(3), dp(2), dp(3), dp(2))
                 setBackgroundColor(if (index == current) Color.rgb(75, 48, 125) else Color.TRANSPARENT)
-                setOnClickListener { current = index; undo.clear(); redo.clear(); refresh() }
+                setOnClickListener { current = index; clearHistory(); refresh() }
             }
             val preview = ImageView(this).apply {
                 setImageBitmap(frames[index])
@@ -196,7 +197,7 @@ class MainActivity : Activity() {
     private fun deleteFrame() {
         if (frames.size <= 1) { frames[0].eraseColor(Color.TRANSPARENT); undo.clear(); redo.clear() }
         else { frames.removeAt(current).recycle(); current = current.coerceAtMost(frames.lastIndex) }
-        undo.clear(); refresh()
+        clearHistory(); refresh()
     }
 
     private fun moveFrame(delta: Int) {
