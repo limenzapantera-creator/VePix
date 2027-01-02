@@ -94,10 +94,18 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
         }
         header.addView(title, LinearLayout.LayoutParams(0, dp(46), 1f))
-        header.addView(button("Abrir") { openProject() })
-        header.addView(button("Guardar") { saveProject() })
-        header.addView(button("Vídeo") { pickVideo() })
-        header.addView(button("Imagen") { pickImage() })
+        val fileActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(button("Abrir") { openProject() })
+            addView(button("Guardar") { saveProject() })
+            addView(button("Vídeo") { pickVideo() })
+            addView(button("Imagen") { pickImage() })
+        }
+        val fileScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(fileActions)
+        }
+        header.addView(fileScroll, LinearLayout.LayoutParams(0, dp(46), 1.8f))
         root.addView(header)
 
         val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
@@ -154,7 +162,11 @@ class MainActivity : Activity() {
         controls.addView(button("FPS +") { fps = (fps + 1).coerceAtMost(30); refresh() })
         controls.addView(button("Exportar ZIP") { exportFrames() })
         controls.addView(button("Hoja PNG") { exportSpriteSheet() })
-        root.addView(controls)
+        val controlScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(controls)
+        }
+        root.addView(controlScroll)
 
         val scroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         timeline = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(5), 0, dp(5)) }
