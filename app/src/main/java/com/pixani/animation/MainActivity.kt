@@ -131,6 +131,7 @@ class MainActivity : Activity() {
         tools.addView(button("Transformar") { showTransformDialog() })
         tools.addView(button("Selección") { toolMode = 7; eraser = false })
         tools.addView(button("Borrar selección") { deleteSelection() })
+        tools.addView(button("Transformar selección") { transformSelection() })
         tools.addView(button("Deseleccionar") { deselectRegion() })
         tools.addView(button("Mover vista") { toolMode = 6; eraser = false })
         tools.addView(button("Ajustar zoom") { zoom = 1f; panX = 0f; panY = 0f; refresh() })
@@ -295,6 +296,50 @@ class MainActivity : Activity() {
         Canvas(frames[current]).drawRect(selected, clear)
         selectionRect = null
         refresh()
+    }
+
+    private fun transformSelection() {
+        val rect = selectionRect ?: run {
+            Toast.makeText(this, "Primero selecciona una región", Toast.LENGTH_SHORT).show()
+            return
+        }
+        commitSelectionMove()
+        val actions = arrayOf(
+            "Voltear horizontal", "Voltear vertical", "Girar 90°",
+            "Girar 180°", "Escalar al 75%", "Escalar al 125%"
+        )
+        AlertDialog.Builder(this).setTitle("Transformar selección")
+            .setItems(actions) { _, which ->
+                val safeRect = Rect(rect)
+                pushUndoSnapshot()
+                val source = Bitmap.createBitmap(
+                    frames[current], safeRect.left, safeRect.top,
+                    safeRect.width(), safeRect.height()
+                )
+                val transformed = Bitmap.createBitmap(
+                    safeRect.width(), safeRect.height(), Bitmap.Config.ARGB_8888
+                )
+                val matrix = Matrix()
+                when (which) {
+                    0 -> { matrix.setScale(-1f, 1f); matrix.postTranslate(safeRect.width().toFloat(), 0f) }
+                    1 -> { matrix.setScale(1f, -1f); matrix.postTranslate(0f, safeRect.height().toFloat()) }
+                    2 -> matrix.setRotate(90f, safeRect.width() / 2f, safeRect.height() / 2f)
+                    3 -> matrix.setRotate(180f, safeRect.width() / 2f, safeRect.height() / 2f)
+                    4 -> matrix.setScale(0.75f, 0.75f, safeRect.width() / 2f, safeRect.height() / 2f)
+                    else -> matrix.setScale(1.25f, 1.25f, safeRect.width() / 2f, safeRect.height() / 2f)
+                }
+                Canvas(transformed).drawBitmap(
+                    source, matrix, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                )
+                source.recycle()
+                val clear = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
+                val target = Canvas(frames[current])
+                target.drawRect(safeRect, clear)
+                target.drawBitmap(transformed, safeRect.left.toFloat(), safeRect.top.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                transformed.recycle()
+                selectionRect = safeRect
+                refresh()
+            }.setNegativeButton("Cancelar", null).show()
     }
 
     private fun clearCurrentFrame() {
