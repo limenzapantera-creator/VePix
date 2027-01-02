@@ -541,7 +541,7 @@ class MainActivity : Activity() {
         controls.addView(button("FPS +") { fps = (fps + 1).coerceAtMost(30); refresh() })
         controls.addView(button("Exportar ZIP") { exportFrames() })
         controls.addView(button("Hoja PNG") { exportSpriteSheet() })
-        controls.addView(button("Exportar MP4") { exportMp4() })
+        controls.addView(button("MP4 sin audio") { exportMp4() })
         val controlScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(controls)
@@ -1346,7 +1346,6 @@ class MainActivity : Activity() {
         val previousAlpha = onionPreviousAlpha
         val nextAlpha = onionNextAlpha
         Thread {
-            val composites = mutableListOf<Bitmap>()
             try {
                 contentResolver.openOutputStream(uri)?.use { output ->
                     ZipOutputStream(BufferedOutputStream(output)).use { zip ->
@@ -1371,10 +1370,13 @@ class MainActivity : Activity() {
                                 zip.closeEntry()
                             }
                             val composite = composeLayers(frameLayersSnapshot, projectWidth, projectHeight)
-                            composites += composite
-                            zip.putNextEntry(ZipEntry("frames/${frameIndex.toString().padStart(5, '0')}.png"))
-                            if (!composite.compress(Bitmap.CompressFormat.PNG, 100, zip)) throw IllegalStateException("No se pudo codificar un fotograma")
-                            zip.closeEntry()
+                            try {
+                                zip.putNextEntry(ZipEntry("frames/${frameIndex.toString().padStart(5, '0')}.png"))
+                                if (!composite.compress(Bitmap.CompressFormat.PNG, 100, zip)) throw IllegalStateException("No se pudo codificar un fotograma")
+                                zip.closeEntry()
+                            } finally {
+                                if (!composite.isRecycled) composite.recycle()
+                            }
                         }
                     }
                 } ?: throw IllegalStateException("No se pudo abrir el destino")
@@ -1382,7 +1384,6 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this, "Error guardando: ${e.message}", Toast.LENGTH_LONG).show() }
             } finally {
-                composites.forEach { if (!it.isRecycled) it.recycle() }
                 releaseLayerSnapshots(layers)
             }
         }.start()
