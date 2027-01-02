@@ -657,10 +657,7 @@ class MainActivity : Activity() {
                             } else if (entry.name.startsWith("frames/") && entry.name.endsWith(".png")) {
                                 val bytes = ByteArrayOutputStream()
                                 zip.copyTo(bytes)
-                                BitmapFactory.decodeByteArray(bytes.toByteArray(), 0, bytes.size())?.let {
-                                    loaded.add(it.copy(Bitmap.Config.ARGB_8888, true))
-                                    it.recycle()
-                                }
+                                decodeProjectBitmap(bytes.toByteArray())?.let { loaded.add(it) }
                             }
                             zip.closeEntry()
                         }
@@ -686,6 +683,19 @@ class MainActivity : Activity() {
                 runOnUiThread { Toast.makeText(this, "No se pudo abrir: ${e.message}", Toast.LENGTH_LONG).show() }
             }
         }.start()
+    }
+
+    private fun decodeProjectBitmap(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / sample > 960 || bounds.outHeight / sample > 960) sample *= 2
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
 
     private fun autosaveFile() = java.io.File(filesDir, "pixani_autosave.pixani")
@@ -720,10 +730,7 @@ class MainActivity : Activity() {
                         if (entry.name.startsWith("frames/") && entry.name.endsWith(".png")) {
                             val bytes = ByteArrayOutputStream()
                             zip.copyTo(bytes)
-                            BitmapFactory.decodeByteArray(bytes.toByteArray(), 0, bytes.size())?.let {
-                                restored.add(it.copy(Bitmap.Config.ARGB_8888, true))
-                                it.recycle()
-                            }
+                            decodeProjectBitmap(bytes.toByteArray())?.let { restored.add(it) }
                         } else if (entry.name == "project.txt") {
                             val bytes = ByteArrayOutputStream()
                             zip.copyTo(bytes)
