@@ -291,6 +291,7 @@ class MainActivity : Activity() {
         tools.addView(button("Borrar selección") { deleteSelection() })
         tools.addView(button("Duplicar selección") { duplicateSelection() })
         tools.addView(button("Transformar selección") { transformSelection() })
+        tools.addView(button("Capas") { showLayerManager() })
         tools.addView(button("Deseleccionar") { deselectRegion() })
         tools.addView(button("Mover vista") { toolMode = 6; eraser = false })
         tools.addView(button("Ajustar zoom") { zoom = 1f; panX = 0f; panY = 0f; refresh() })
@@ -348,10 +349,20 @@ class MainActivity : Activity() {
     private fun refresh() {
         if (!::canvasView.isInitialized) return
         current = current.coerceIn(0, frames.lastIndex)
-        frameLabel.text = "Cuadro ${current + 1} / ${frames.size}"
+        ensureLayerState()
+        frameLabel.text = "Cuadro ${current + 1} / ${frames.size} · ${frameLayers[current].size} capas"
         fpsLabel.text = "${fps} FPS"
         if (::playbackButton.isInitialized) playbackButton.text = if (playing) "Pausa" else "Reproducir"
         canvasView.invalidate()
+        for (childIndex in 0 until timeline.childCount) {
+            val child = timeline.getChildAt(childIndex) as? LinearLayout ?: continue
+            val preview = child.getChildAt(0) as? ImageView
+            val oldBitmap = preview?.drawable
+            if (oldBitmap is android.graphics.drawable.BitmapDrawable) {
+                val bitmap = oldBitmap.bitmap
+                if (!bitmap.isRecycled) bitmap.recycle()
+            }
+        }
         timeline.removeAllViews()
         frames.indices.forEach { index ->
             val item = LinearLayout(this).apply {
@@ -362,7 +373,7 @@ class MainActivity : Activity() {
                 setOnClickListener { if (index != current) finishSelectionForFrameChange(); current = index; clearHistory(); refresh() }
             }
             val preview = ImageView(this).apply {
-                setImageBitmap(frames[index])
+                setImageBitmap(composeFrame(index))
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setBackgroundColor(Color.rgb(225, 225, 225))
                 contentDescription = "Miniatura del cuadro ${index + 1}"
@@ -392,7 +403,10 @@ class MainActivity : Activity() {
             return
         }
         finishSelectionForFrameChange()
-        frames.add(current + 1, Bitmap.createBitmap(frames[current].width, frames[current].height, Bitmap.Config.ARGB_8888))
+        val blank = Bitmap.createBitmap(frames[current].width, frames[current].height, Bitmap.Config.ARGB_8888)
+        frames.add(current + 1, blank)
+        frameLayers.add(current + 1, mutableListOf(PixLayer("Capa 1", blank)))
+        activeLayerIndices.add(current + 1, 0)
         frameDurations.add(current + 1, frameDurations.getOrElse(current) { 1000 / fps })
         current++
         clearHistory()
@@ -405,7 +419,21 @@ class MainActivity : Activity() {
             return
         }
         finishSelectionForFrameChange()
-        val copy = frames[current].copy(Bitmap.Config.ARGB_8888, true)
+        val copiedLayers = mutableListOf<PixLayer>()
+        try {
+            frameLayers[current].forEach { layer ->
+                val bitmap = layer.bitmap.copy(Bitmap.Config.ARGB_8888, true)
+                    ?: throw OutOfMemoryError("No se pudo copiar una capa")
+                copiedLayers += PixLayer(layer.name, bitmap, layer.visible, layer.opacity)
+            }
+        } catch (_: OutOfMemoryError) {
+            copiedLayers.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
+            Toast.makeText(this, "Memoria insuficiente para duplicar todas las capas", Toast.LENGTH_LONG).show()
+            return
+        }
+        frameLayers.add(current + 1, copiedLayers)
+        activeLayerIndices.add(current + 1, activeLayerIndices[current])
+        val copy = copiedLayers[activeLayerIndices[current + 1]].bitmap
         frames.add(current + 1, copy)
         frameDurations.add(current + 1, frameDurations.getOrElse(current) { 1000 / fps })
         current++
@@ -418,8 +446,12 @@ class MainActivity : Activity() {
         if (target !in frames.indices) return
         finishSelectionForFrameChange()
         val bitmap = frames.removeAt(current)
+        val layers = frameLayers.removeAt(current)
+        val activeIndex = activeLayerIndices.removeAt(current)
         val duration = frameDurations.removeAt(current)
         frames.add(target, bitmap)
+        frameLayers.add(target, layers)
+        activeLayerIndices.add(target, activeIndex)
         frameDurations.add(target, duration)
         current = target
         clearHistory()
@@ -431,7 +463,9 @@ class MainActivity : Activity() {
         if (frames.size <= 1) {
             frames[0].eraseColor(Color.TRANSPARENT)
         } else {
-            frames.removeAt(current).recycle()
+            frames.removeAt(current)
+            frameLayers.removeAt(current).forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
+            activeLayerIndices.removeAt(current)
             frameDurations.removeAt(current)
             current = current.coerceAtMost(frames.lastIndex)
         }
@@ -1463,15 +1497,21 @@ class MainActivity : Activity() {
                 y += cell; row++
             }
             if (onion && current > 0) {
+                val previousComposite = composeFrame(current - 1)
                 canvasPaint.alpha = onionPreviousAlpha
-                canvas.drawBitmap(frames[current - 1], null, dest, canvasPaint)
+                canvas.drawBitmap(previousComposite, null, dest, canvasPaint)
+                previousComposite.recycle()
             }
             if (onion && current < frames.lastIndex) {
+                val nextComposite = composeFrame(current + 1)
                 canvasPaint.alpha = onionNextAlpha
-                canvas.drawBitmap(frames[current + 1], null, dest, canvasPaint)
+                canvas.drawBitmap(nextComposite, null, dest, canvasPaint)
+                nextComposite.recycle()
             }
+            val currentComposite = composeFrame(current)
             canvasPaint.alpha = 255
-            canvas.drawBitmap(frames[current], null, dest, canvasPaint)
+            canvas.drawBitmap(currentComposite, null, dest, canvasPaint)
+            currentComposite.recycle()
             if (movingSelection) {
                 val bitmap = selectionBitmap
                 val selected = selectionRect
