@@ -129,6 +129,8 @@ class MainActivity : Activity() {
         tools.addView(button("HEX") { showHexDialog() })
         tools.addView(button("Transformar") { showTransformDialog() })
         tools.addView(button("Selección") { toolMode = 7; eraser = false })
+        tools.addView(button("Borrar selección") { deleteSelection() })
+        tools.addView(button("Deseleccionar") { deselectRegion() })
         tools.addView(button("Mover vista") { toolMode = 6; eraser = false })
         tools.addView(button("Ajustar zoom") { zoom = 1f; panX = 0f; panY = 0f; refresh() })
         tools.addView(button(if (onion) "Papel cebolla ✓" else "Papel cebolla") {
@@ -265,6 +267,28 @@ class MainActivity : Activity() {
     private fun moveFrame(delta: Int) {
         current = (current + delta).coerceIn(0, frames.lastIndex)
         undo.clear(); refresh()
+    }
+
+    private fun deselectRegion() {
+        commitSelectionMove()
+        selectionBitmap?.let { if (!it.isRecycled) it.recycle() }
+        selectionBitmap = null
+        selectionRect = null
+        movingSelection = false
+        canvasView.invalidate()
+    }
+
+    private fun deleteSelection() {
+        val selected = selectionRect ?: run {
+            Toast.makeText(this, "No hay una selección activa", Toast.LENGTH_SHORT).show()
+            return
+        }
+        commitSelectionMove()
+        pushUndoSnapshot()
+        val clear = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
+        Canvas(frames[current]).drawRect(selected, clear)
+        selectionRect = null
+        refresh()
     }
 
     private fun clearCurrentFrame() {
