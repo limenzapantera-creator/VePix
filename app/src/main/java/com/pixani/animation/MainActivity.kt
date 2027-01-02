@@ -734,6 +734,11 @@ class MainActivity : Activity() {
                     refresh()
                     Toast.makeText(this, "Imagen importada como fotograma", Toast.LENGTH_LONG).show()
                 }
+            } catch (e: OutOfMemoryError) {
+                bitmap?.let { if (!it.isRecycled) it.recycle() }
+                runOnUiThread {
+                    Toast.makeText(this, "La imagen es demasiado grande para la memoria disponible.", Toast.LENGTH_LONG).show()
+                }
             } catch (e: Exception) {
                 bitmap?.let { if (!it.isRecycled) it.recycle() }
                 runOnUiThread { Toast.makeText(this, "Error al importar imagen", Toast.LENGTH_LONG).show() }
@@ -913,8 +918,13 @@ class MainActivity : Activity() {
                         Toast.makeText(this, "Proyecto abierto: ${frames.size} cuadros", Toast.LENGTH_LONG).show()
                     } else Toast.makeText(this, "Archivo PixAni no válido", Toast.LENGTH_LONG).show()
                 }
+            } catch (e: OutOfMemoryError) {
+                loaded.forEach { if (!it.isRecycled) it.recycle() }
+                runOnUiThread {
+                    Toast.makeText(this, "El proyecto supera la memoria disponible. Cierra otras apps e inténtalo de nuevo.", Toast.LENGTH_LONG).show()
+                }
             } catch (e: Exception) {
-                loaded.forEach { it.recycle() }
+                loaded.forEach { if (!it.isRecycled) it.recycle() }
                 runOnUiThread { Toast.makeText(this, "No se pudo abrir: ${e.message}", Toast.LENGTH_LONG).show() }
             }
         }.start()
@@ -1039,6 +1049,8 @@ class MainActivity : Activity() {
             } else {
                 restored.forEach { if (!it.isRecycled) it.recycle() }
             }
+        } catch (_: OutOfMemoryError) {
+            restored.forEach { if (!it.isRecycled) it.recycle() }
         } catch (_: Exception) {
             restored.forEach { if (!it.isRecycled) it.recycle() }
         }
