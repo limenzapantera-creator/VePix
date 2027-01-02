@@ -171,7 +171,7 @@ class MainActivity : Activity() {
         val scroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         timeline = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(5), 0, dp(5)) }
         scroll.addView(timeline)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, dp(55)))
+        root.addView(scroll, LinearLayout.LayoutParams(-1, dp(68)))
         setContentView(root)
     }
 
