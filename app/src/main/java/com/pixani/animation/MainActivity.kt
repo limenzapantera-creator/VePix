@@ -33,6 +33,7 @@ class MainActivity : Activity() {
     private lateinit var frameLabel: TextView
     private lateinit var timeline: LinearLayout
     private lateinit var fpsLabel: TextView
+    private lateinit var playbackButton: Button
     private var current = 0
     private var brushColor = Color.BLACK
     private var brushWidth = 7f
@@ -135,7 +136,8 @@ class MainActivity : Activity() {
 
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         controls.addView(button("◀") { moveFrame(-1) })
-        controls.addView(button(if (playing) "Pausa" else "Reproducir") { togglePlayback() })
+        playbackButton = button(if (playing) "Pausa" else "Reproducir") { togglePlayback() }
+        controls.addView(playbackButton)
         controls.addView(button("▶") { moveFrame(1) })
         controls.addView(button("Rehacer") { redoStroke() })
         controls.addView(button("Duración") { editFrameDuration() })
@@ -158,6 +160,7 @@ class MainActivity : Activity() {
         current = current.coerceIn(0, frames.lastIndex)
         frameLabel.text = "Cuadro ${current + 1} / ${frames.size}"
         fpsLabel.text = "${fps} FPS"
+        if (::playbackButton.isInitialized) playbackButton.text = if (playing) "Pausa" else "Reproducir"
         canvasView.invalidate()
         timeline.removeAllViews()
         frames.indices.forEach { index ->
