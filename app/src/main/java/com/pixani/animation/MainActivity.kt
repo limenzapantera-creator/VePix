@@ -46,6 +46,7 @@ class MainActivity : Activity() {
     private var showGrid = false
     private var symmetry = false
     private var filledShapes = false
+    private lateinit var filledShapesButton: Button
     private var eraser = false
     private var selectionRect: Rect? = null
     private var selectionBitmap: Bitmap? = null
@@ -122,10 +123,12 @@ class MainActivity : Activity() {
         tools.addView(button("Línea") { eraser = false; toolMode = 1 })
         tools.addView(button("Rect.") { eraser = false; toolMode = 2 })
         tools.addView(button("Óvalo") { eraser = false; toolMode = 3 })
-        tools.addView(button(if (filledShapes) "Formas llenas ✓" else "Formas llenas") {
+        filledShapesButton = button(if (filledShapes) "Formas llenas ✓" else "Formas llenas") {
             filledShapes = !filledShapes
+            filledShapesButton.text = if (filledShapes) "Formas llenas ✓" else "Formas llenas"
             refresh()
-        })
+        }
+        tools.addView(filledShapesButton)
         tools.addView(button("Relleno") { eraser = false; toolMode = 4 })
         tools.addView(button("Cuentagotas") { eraser = false; toolMode = 5 })
         tools.addView(button("Regla") { showRuler = !showRuler; refresh() })
