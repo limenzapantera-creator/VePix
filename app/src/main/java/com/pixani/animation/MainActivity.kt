@@ -654,6 +654,7 @@ class MainActivity : Activity() {
                         Toast.makeText(this, "Límite de 120 fotogramas por proyecto", Toast.LENGTH_SHORT).show()
                         return@runOnUiThread
                     }
+                    finishSelectionForFrameChange()
                     frames.add(current + 1, frame)
                     frameDurations.add(current + 1, 1000 / fps)
                     current++
