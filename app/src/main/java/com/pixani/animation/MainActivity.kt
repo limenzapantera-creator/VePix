@@ -978,7 +978,7 @@ class MainActivity : Activity() {
                         paint.strokeWidth = brushWidth
                         val target = Canvas(frames[current])
                         target.drawPoint(x, y, paint)
-                        if (symmetry) target.drawPoint(frames[current].width - x, y, paint)
+                        if (symmetry) target.drawPoint(frames[current].width - 1f - x, y, paint)
                     }
                     return true
                 }
@@ -995,7 +995,7 @@ class MainActivity : Activity() {
                         paint.xfermode = if (eraser) PorterDuffXfermode(PorterDuff.Mode.CLEAR) else null
                         paint.strokeWidth = brushWidth * event.pressure.coerceIn(0.25f, 1.5f)
                         c.drawLine(lastX, lastY, x, y, paint)
-                        if (symmetry) c.drawLine(frames[current].width - lastX, lastY, frames[current].width - x, y, paint)
+                        if (symmetry) c.drawLine(frames[current].width - 1f - lastX, lastY, frames[current].width - 1f - x, y, paint)
                         lastX = x; lastY = y
                     }
                     invalidate()
@@ -1014,15 +1014,15 @@ class MainActivity : Activity() {
                         when (toolMode) {
                             1 -> {
                                 target.drawLine(startX, startY, x, y, p)
-                                if (symmetry) target.drawLine(frames[current].width - startX, startY, frames[current].width - x, y, p)
+                                if (symmetry) target.drawLine(frames[current].width - 1f - startX, startY, frames[current].width - 1f - x, y, p)
                             }
                             2 -> {
                                 target.drawRect(min(startX,x), min(startY,y), max(startX,x), max(startY,y), p)
-                                if (symmetry) target.drawRect(frames[current].width - max(startX,x), min(startY,y), frames[current].width - min(startX,x), max(startY,y), p)
+                                if (symmetry) target.drawRect(frames[current].width - 1f - max(startX,x), min(startY,y), frames[current].width - 1f - min(startX,x), max(startY,y), p)
                             }
                             3 -> {
                                 target.drawOval(min(startX,x), min(startY,y), max(startX,x), max(startY,y), p)
-                                if (symmetry) target.drawOval(frames[current].width - max(startX,x), min(startY,y), frames[current].width - min(startX,x), max(startY,y), p)
+                                if (symmetry) target.drawOval(frames[current].width - 1f - max(startX,x), min(startY,y), frames[current].width - 1f - min(startX,x), max(startY,y), p)
                             }
                         }
                     }
