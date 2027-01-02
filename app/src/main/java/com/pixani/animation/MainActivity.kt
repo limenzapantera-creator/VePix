@@ -1174,6 +1174,9 @@ class MainActivity : Activity() {
     private fun readProject(uri: Uri) {
         Thread {
             val loaded = mutableListOf<Bitmap>()
+            val loadedLayerBitmaps = mutableMapOf<Int, MutableMap<Int, Bitmap>>()
+            val layerMetadata = mutableMapOf<Pair<Int, Int>, Triple<String, Boolean, Int>>()
+            var containsLayers = false
             var loadedFps = 12
             val loadedDurations = mutableListOf<Int>()
             try {
@@ -1181,55 +1184,104 @@ class MainActivity : Activity() {
                     ZipInputStream(input).use { zip ->
                         while (true) {
                             val entry = zip.nextEntry ?: break
-                            if (loaded.size >= 120 && entry.name.startsWith("frames/")) break
-                            if (entry.name == "project.txt") {
-                                val bytes = ByteArrayOutputStream()
-                                bytes.write(readZipEntryLimited(zip))
-                                val text = bytes.toString(Charsets.UTF_8.name())
-                                loadedFps = Regex("FPS=(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 12
-                                loadedDurations.clear()
-                                loadedDurations.addAll(Regex("DURATIONS=([0-9,]+)").find(text)?.groupValues?.get(1)?.split(",")?.mapNotNull { it.toIntOrNull()?.coerceIn(16, 10000) } ?: emptyList())
-                                onion = Regex("ONION=(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull()?.let { it != 0 } ?: true
-                                onionPreviousAlpha = Regex("ONION_PREV=(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 255) ?: 45
-                                onionNextAlpha = Regex("ONION_NEXT=(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 255) ?: 28
-                            } else if (entry.name.startsWith("frames/") && entry.name.endsWith(".png")) {
-                                val bytes = ByteArrayOutputStream()
-                                bytes.write(readZipEntryLimited(zip))
-                                decodeProjectBitmap(bytes.toByteArray())?.let { loaded.add(it) }
+                            when {
+                                entry.name == "project.txt" -> {
+                                    val metadata = readZipEntryLimited(zip).toString(Charsets.UTF_8.name())
+                                    loadedFps = Regex("FPS=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull() ?: 12
+                                    loadedDurations.clear()
+                                    loadedDurations.addAll(Regex("DURATIONS=([0-9,]+)").find(metadata)?.groupValues?.get(1)?.split(",")?.mapNotNull { it.toIntOrNull()?.coerceIn(16, 10000) } ?: emptyList())
+                                    onion = Regex("ONION=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.let { it != 0 } ?: true
+                                    onionPreviousAlpha = Regex("ONION_PREV=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 255) ?: 45
+                                    onionNextAlpha = Regex("ONION_NEXT=(\\d+)").find(metadata)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 255) ?: 28
+                                    containsLayers = Regex("LAYERS=1").containsMatchIn(metadata)
+                                    metadata.lineSequence().filter { it.startsWith("LAYER=") }.forEach { line ->
+                                        val parts = line.removePrefix("LAYER=").split(",", limit = 5)
+                                        if (parts.size == 5) {
+                                            val frameIndex = parts[0].toIntOrNull()
+                                            val layerIndex = parts[1].toIntOrNull()
+                                            val visible = parts[2] == "1"
+                                            val opacity = parts[3].toIntOrNull()?.coerceIn(0, 255) ?: 255
+                                            if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120 && layerIndex in 0 until 12) {
+                                                layerMetadata[frameIndex to layerIndex] = Triple(parts[4].take(32).ifBlank { "Capa \${layerIndex + 1}" }, visible, opacity)
+                                            }
+                                        }
+                                    }
+                                }
+                                entry.name.startsWith("layers/") && entry.name.endsWith(".png") -> {
+                                    val parts = entry.name.split("/")
+                                    val frameIndex = parts.getOrNull(1)?.toIntOrNull()
+                                    val layerIndex = parts.getOrNull(2)?.removeSuffix(".png")?.toIntOrNull()
+                                    if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120 && layerIndex in 0 until 12) {
+                                        val frameMap = loadedLayerBitmaps.getOrPut(frameIndex) { mutableMapOf() }
+                                        if (frameMap.size < 12) {
+                                            val bitmap = decodeProjectBitmap(readZipEntryLimited(zip))
+                                            if (bitmap != null) frameMap[layerIndex] = bitmap
+                                        }
+                                    }
+                                }
+                                entry.name.startsWith("frames/") && entry.name.endsWith(".png") -> {
+                                    if (!containsLayers && loaded.size < 120) {
+                                        decodeProjectBitmap(readZipEntryLimited(zip))?.let { loaded.add(it) }
+                                    }
+                                }
                             }
                             zip.closeEntry()
                         }
                     }
                 }
+                val rebuiltLayers = mutableListOf<MutableList<PixLayer>>()
+                if (containsLayers && loadedLayerBitmaps.isNotEmpty()) {
+                    val maxFrame = loadedLayerBitmaps.keys.maxOrNull() ?: -1
+                    for (frameIndex in 0..maxFrame) {
+                        val map = loadedLayerBitmaps[frameIndex] ?: mutableMapOf()
+                        val layers = mutableListOf<PixLayer>()
+                        map.toSortedMap().forEach { (layerIndex, bitmap) ->
+                            val meta = layerMetadata[frameIndex to layerIndex]
+                            layers += PixLayer(meta?.first ?: "Capa \${layerIndex + 1}", bitmap, meta?.second ?: true, meta?.third ?: 255)
+                        }
+                        if (layers.isNotEmpty()) rebuiltLayers += layers
+                    }
+                }
+                val useLayerData = rebuiltLayers.isNotEmpty()
+                if (useLayerData) loaded.forEach { if (!it.isRecycled) it.recycle() }
                 runOnUiThread {
-                    if (loaded.isNotEmpty()) {
+                    if (useLayerData || loaded.isNotEmpty()) {
                         frameLayers.forEach { layers -> layers.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() } }
                         frameLayers.clear()
                         activeLayerIndices.clear()
                         frames.clear()
-                        loaded.forEach { bitmap ->
-                            frameLayers += mutableListOf(PixLayer("Capa 1", bitmap))
-                            activeLayerIndices += 0
-                            frames += bitmap
+                        if (useLayerData) {
+                            rebuiltLayers.forEach { layers ->
+                                frameLayers += layers
+                                activeLayerIndices += 0
+                                frames += layers[0].bitmap
+                            }
+                        } else {
+                            loaded.forEach { bitmap ->
+                                frameLayers += mutableListOf(PixLayer("Capa 1", bitmap))
+                                activeLayerIndices += 0
+                                frames += bitmap
+                            }
                         }
                         clearHistory()
                         frameDurations.clear()
-                        frameDurations.addAll(loaded.indices.map { loadedDurations.getOrNull(it) ?: (1000 / loadedFps.coerceIn(1, 30)) })
+                        frameDurations.addAll(frames.indices.map { loadedDurations.getOrNull(it) ?: (1000 / loadedFps.coerceIn(1, 30)) })
                         fps = loadedFps.coerceIn(1, 30)
                         current = 0
-                        undo.clear()
                         refresh()
-                        Toast.makeText(this, "Proyecto abierto: ${frames.size} cuadros", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Proyecto abierto: \${frames.size} cuadros · capas conservadas", Toast.LENGTH_LONG).show()
                     } else Toast.makeText(this, "Archivo PixAni no válido", Toast.LENGTH_LONG).show()
                 }
             } catch (e: OutOfMemoryError) {
                 loaded.forEach { if (!it.isRecycled) it.recycle() }
+                loadedLayerBitmaps.values.flatMap { it.values }.forEach { if (!it.isRecycled) it.recycle() }
                 runOnUiThread {
                     Toast.makeText(this, "El proyecto supera la memoria disponible. Cierra otras apps e inténtalo de nuevo.", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
                 loaded.forEach { if (!it.isRecycled) it.recycle() }
-                runOnUiThread { Toast.makeText(this, "No se pudo abrir: ${e.message}", Toast.LENGTH_LONG).show() }
+                loadedLayerBitmaps.values.flatMap { it.values }.forEach { if (!it.isRecycled) it.recycle() }
+                runOnUiThread { Toast.makeText(this, "No se pudo abrir: \${e.message}", Toast.LENGTH_LONG).show() }
             }
         }.start()
     }
