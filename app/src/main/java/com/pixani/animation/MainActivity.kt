@@ -156,8 +156,13 @@ class MainActivity : Activity() {
     }
 
     private fun composeThumbnail(index: Int): Bitmap {
-        val width = dp(42).coerceAtLeast(1)
-        val height = dp(34).coerceAtLeast(1)
+        val maxWidth = dp(42).coerceAtLeast(1)
+        val maxHeight = dp(34).coerceAtLeast(1)
+        val sourceWidth = frames[index].width
+        val sourceHeight = frames[index].height
+        val scale = min(maxWidth.toFloat() / sourceWidth, maxHeight.toFloat() / sourceHeight)
+        val width = (sourceWidth * scale).toInt().coerceAtLeast(1)
+        val height = (sourceHeight * scale).toInt().coerceAtLeast(1)
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         frameLayers[index].forEach { layer ->
