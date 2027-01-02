@@ -1469,7 +1469,7 @@ class MainActivity : Activity() {
                                     val layerIndex = parts.getOrNull(2)?.removeSuffix(".png")?.toIntOrNull()
                                     if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120 && layerIndex in 0 until 12) {
                                         val frameMap = loadedLayerBitmaps.getOrPut(frameIndex) { mutableMapOf() }
-                                        if (frameMap.size < 12 && !frameMap.containsKey(layerIndex)) {
+                                        if (frameMap.size < 12 && !frameMap.containsKey(layerIndex) && layerMetadata.containsKey(frameIndex to layerIndex)) {
                                             val bitmap = decodeProjectBitmap(readZipEntryLimited(zip), loadedWidth, loadedHeight)
                                             if (bitmap != null) frameMap[layerIndex] = bitmap
                                         }
@@ -1708,7 +1708,7 @@ class MainActivity : Activity() {
                                 val layerIndex = parts.getOrNull(2)?.removeSuffix(".png")?.toIntOrNull()
                                 if (frameIndex != null && layerIndex != null && frameIndex in 0 until 120 && layerIndex in 0 until 12) {
                                     val frameMap = restoredLayerBitmaps.getOrPut(frameIndex) { mutableMapOf() }
-                                    if (frameMap.size < 12 && !frameMap.containsKey(layerIndex)) {
+                                    if (frameMap.size < 12 && !frameMap.containsKey(layerIndex) && layerMetadata.containsKey(frameIndex to layerIndex)) {
                                         decodeProjectBitmap(readZipEntryLimited(zip), restoredWidth, restoredHeight)?.let { frameMap[layerIndex] = it }
                                     }
                                 }
