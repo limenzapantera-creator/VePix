@@ -196,14 +196,14 @@ class MainActivity : Activity() {
             }
             return result
         } catch (error: Throwable) {
-            result.flatten().forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
+            result.forEach { layers -> layers.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() } }
             if (error is OutOfMemoryError) throw IllegalStateException("Memoria insuficiente para guardar las capas.")
             throw error
         }
     }
 
     private fun releaseLayerSnapshots(snapshots: List<List<LayerSnapshot>>) {
-        snapshots.flatten().forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
+        snapshots.forEach { layers -> layers.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() } }
     }
 
     private fun showCanvasSizeDialog() {
@@ -1540,7 +1540,7 @@ class MainActivity : Activity() {
                 }
             } catch (e: OutOfMemoryError) {
                 loaded.forEach { if (!it.isRecycled) it.recycle() }
-                loadedLayerBitmaps.values.flatMap { it.values }.forEach { if (!it.isRecycled) it.recycle() }
+                loadedLayerBitmaps.values.forEach { layerMap -> layerMap.values.forEach { if (!it.isRecycled) it.recycle() } }
                 runOnUiThread {
                     Toast.makeText(this, "El proyecto supera la memoria disponible. Cierra otras apps e inténtalo de nuevo.", Toast.LENGTH_LONG).show()
                 }
@@ -1771,7 +1771,7 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "Proyecto recuperado automáticamente con capas", Toast.LENGTH_LONG).show()
             } else {
                 restored.forEach { if (!it.isRecycled) it.recycle() }
-                restoredLayerBitmaps.values.flatMap { it.values }.forEach { if (!it.isRecycled) it.recycle() }
+                restoredLayerBitmaps.values.forEach { layerMap -> layerMap.values.forEach { if (!it.isRecycled) it.recycle() } }
             }
         } catch (_: OutOfMemoryError) {
             restored.forEach { if (!it.isRecycled) it.recycle() }
