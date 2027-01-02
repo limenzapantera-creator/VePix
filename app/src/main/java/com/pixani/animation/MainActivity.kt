@@ -106,6 +106,14 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun canAllocateBitmaps(count: Int, width: Int, height: Int, budgetFraction: Double = 0.40): Boolean {
+        if (count <= 0 || width <= 0 || height <= 0) return false
+        val runtime = Runtime.getRuntime()
+        val available = (runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()).coerceAtLeast(0L)
+        val required = count.toLong() * width.toLong() * height.toLong() * 4L
+        return required <= (available * budgetFraction).toLong()
+    }
+
     private fun activeLayer(): PixLayer {
         ensureLayerState()
         return frameLayers[current][activeLayerIndices[current]]
@@ -315,6 +323,10 @@ class MainActivity : Activity() {
         ensureLayerState()
         val layers = frameLayers[current]
         if (layers.size >= 12) { Toast.makeText(this, "Máximo 12 capas por fotograma", Toast.LENGTH_SHORT).show(); return }
+        if (!canAllocateBitmaps(1, frames[current].width, frames[current].height)) {
+            Toast.makeText(this, "Memoria reservada para mantener estable PixAni. No se añadió la capa.", Toast.LENGTH_LONG).show()
+            return
+        }
         val bitmap = try {
             Bitmap.createBitmap(frames[current].width, frames[current].height, Bitmap.Config.ARGB_8888)
         } catch (_: OutOfMemoryError) {
@@ -332,6 +344,10 @@ class MainActivity : Activity() {
         val layers = frameLayers[current]
         if (layers.size >= 12) { Toast.makeText(this, "Máximo 12 capas por fotograma", Toast.LENGTH_SHORT).show(); return }
         val source = activeLayer()
+        if (!canAllocateBitmaps(1, source.bitmap.width, source.bitmap.height)) {
+            Toast.makeText(this, "Memoria reservada para mantener estable PixAni. No se duplicó la capa.", Toast.LENGTH_LONG).show()
+            return
+        }
         val copy = try { source.bitmap.copy(Bitmap.Config.ARGB_8888, true) } catch (_: OutOfMemoryError) { null }
         if (copy == null) { Toast.makeText(this, "Memoria insuficiente para duplicar la capa", Toast.LENGTH_LONG).show(); return }
         val index = activeLayerIndices[current] + 1
@@ -612,6 +628,10 @@ class MainActivity : Activity() {
             return
         }
         finishSelectionForFrameChange()
+        if (!canAllocateBitmaps(frameLayers[current].size, frames[current].width, frames[current].height, 0.35)) {
+            Toast.makeText(this, "No hay memoria reservada para duplicar todas las capas del cuadro.", Toast.LENGTH_LONG).show()
+            return
+        }
         val copiedLayers = mutableListOf<PixLayer>()
         try {
             frameLayers[current].forEach { layer ->
@@ -1194,7 +1214,12 @@ class MainActivity : Activity() {
                 val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                 // Older Android releases cannot ask MediaMetadataRetriever for a scaled frame.
                 // Restrict their extraction count to reduce peak memory on modest devices.
-                val extractionLimit = if (Build.VERSION.SDK_INT >= 27) 60 else 12
+                val platformLimit = if (Build.VERSION.SDK_INT >= 27) 60 else 12
+                val runtime = Runtime.getRuntime()
+                val availableHeap = (runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()).coerceAtLeast(0L)
+                val bytesPerFrame = targetCanvasWidth.toLong() * targetCanvasHeight.toLong() * 4L
+                val memoryLimit = (availableHeap * 0.25 / bytesPerFrame.coerceAtLeast(1L)).toInt().coerceIn(1, platformLimit)
+                val extractionLimit = min(platformLimit, memoryLimit)
                 val intervalUs = if (duration > 0L) max(125_000L, (duration * 1000L) / extractionLimit) else 250_000L
                 val count = min(extractionLimit, max(1, ((duration * 1000L) / intervalUs).toInt().coerceAtLeast(1)))
                 for (i in 0 until count) {
