@@ -1018,6 +1018,9 @@ class MainActivity : Activity() {
             )
             decoded.recycle()
             normalized
+        } catch (error: OutOfMemoryError) {
+            if (!decoded.isRecycled) decoded.recycle()
+            throw error
         } catch (error: Exception) {
             if (!decoded.isRecycled) decoded.recycle()
             throw error
