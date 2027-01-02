@@ -25,7 +25,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 class MainActivity : Activity() {
-    private data class PixLayer(var name: String, val bitmap: Bitmap, var visible: Boolean = true, var opacity: Int = 255)
+    private data class PixLayer(var name: String, var bitmap: Bitmap, var visible: Boolean = true, var opacity: Int = 255)
     private data class LayerSnapshot(val name: String, val bitmap: Bitmap, val visible: Boolean, val opacity: Int)
     private val frames = mutableListOf<Bitmap>()
     private val frameDurations = mutableListOf<Int>() // milliseconds per frame
@@ -801,7 +801,9 @@ class MainActivity : Activity() {
             redo.addLast(currentCopy)
             while (redo.size > 12) redo.removeFirst().recycle()
             frames[current].recycle()
-            frames[current] = undo.removeLast()
+            val restored = undo.removeLast()
+            frameLayers[current][activeLayerIndices[current]].bitmap = restored
+            frames[current] = restored
             refresh()
         } else Toast.makeText(this, "No hay trazos para deshacer", Toast.LENGTH_SHORT).show()
     }
@@ -819,7 +821,9 @@ class MainActivity : Activity() {
             undo.addLast(currentCopy)
             while (undo.size > 12) undo.removeFirst().recycle()
             frames[current].recycle()
-            frames[current] = redo.removeLast()
+            val restored = redo.removeLast()
+            frameLayers[current][activeLayerIndices[current]].bitmap = restored
+            frames[current] = restored
             refresh()
         } else Toast.makeText(this, "No hay cambios para rehacer", Toast.LENGTH_SHORT).show()
     }
@@ -868,6 +872,7 @@ class MainActivity : Activity() {
                 }
                 Canvas(output).drawBitmap(source, matrix, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
                 source.recycle()
+                frameLayers[current][activeLayerIndices[current]].bitmap = output
                 frames[current] = output
                 refresh()
             }.setNegativeButton("Cancelar", null).show()
