@@ -304,42 +304,46 @@ class MainActivity : Activity() {
             return
         }
         commitSelectionMove()
-        val actions = arrayOf(
-            "Voltear horizontal", "Voltear vertical", "Girar 90°",
-            "Girar 180°", "Escalar al 75%", "Escalar al 125%"
-        )
-        AlertDialog.Builder(this).setTitle("Transformar selección")
-            .setItems(actions) { _, which ->
-                val safeRect = Rect(rect)
-                pushUndoSnapshot()
-                val source = Bitmap.createBitmap(
-                    frames[current], safeRect.left, safeRect.top,
-                    safeRect.width(), safeRect.height()
+        val actions = arrayOf("Voltear horizontal", "Voltear vertical", "Girar 90°", "Girar 180°", "Escalar al 75%", "Escalar al 125%")
+        AlertDialog.Builder(this).setTitle("Transformar selección").setItems(actions) { _, which ->
+            val bounds = Rect(rect)
+            val source = Bitmap.createBitmap(frames[current], bounds.left, bounds.top, bounds.width(), bounds.height())
+            val swap = which == 2
+            val outW = if (swap) bounds.height() else bounds.width()
+            val outH = if (swap) bounds.width() else bounds.height()
+            val transformed = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val matrix = Matrix()
+            when (which) {
+                0 -> { matrix.setScale(-1f, 1f); matrix.postTranslate(outW.toFloat(), 0f) }
+                1 -> { matrix.setScale(1f, -1f); matrix.postTranslate(0f, outH.toFloat()) }
+                2 -> matrix.setRotate(90f, bounds.width() / 2f, bounds.height() / 2f)
+                3 -> matrix.setRotate(180f, bounds.width() / 2f, bounds.height() / 2f)
+                4 -> matrix.setScale(0.75f, 0.75f, outW / 2f, outH / 2f)
+                else -> matrix.setScale(1.25f, 1.25f, outW / 2f, outH / 2f)
+            }
+            Canvas(transformed).drawBitmap(source, matrix, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            source.recycle()
+            val cx = (bounds.left + bounds.right) / 2f
+            val cy = (bounds.top + bounds.bottom) / 2f
+            val target = RectF(cx - outW / 2f, cy - outH / 2f, cx + outW / 2f, cy + outH / 2f)
+            val clipped = Rect(target.left.toInt().coerceAtLeast(0), target.top.toInt().coerceAtLeast(0),
+                target.right.toInt().coerceAtMost(frames[current].width), target.bottom.toInt().coerceAtMost(frames[current].height))
+            pushUndoSnapshot()
+            val clear = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
+            Canvas(frames[current]).drawRect(bounds, clear)
+            if (!clipped.isEmpty) {
+                val src = Rect(
+                    (clipped.left - target.left).toInt().coerceIn(0, transformed.width - 1),
+                    (clipped.top - target.top).toInt().coerceIn(0, transformed.height - 1),
+                    (clipped.right - target.left).toInt().coerceIn(1, transformed.width),
+                    (clipped.bottom - target.top).toInt().coerceIn(1, transformed.height)
                 )
-                val transformed = Bitmap.createBitmap(
-                    safeRect.width(), safeRect.height(), Bitmap.Config.ARGB_8888
-                )
-                val matrix = Matrix()
-                when (which) {
-                    0 -> { matrix.setScale(-1f, 1f); matrix.postTranslate(safeRect.width().toFloat(), 0f) }
-                    1 -> { matrix.setScale(1f, -1f); matrix.postTranslate(0f, safeRect.height().toFloat()) }
-                    2 -> matrix.setRotate(90f, safeRect.width() / 2f, safeRect.height() / 2f)
-                    3 -> matrix.setRotate(180f, safeRect.width() / 2f, safeRect.height() / 2f)
-                    4 -> matrix.setScale(0.75f, 0.75f, safeRect.width() / 2f, safeRect.height() / 2f)
-                    else -> matrix.setScale(1.25f, 1.25f, safeRect.width() / 2f, safeRect.height() / 2f)
-                }
-                Canvas(transformed).drawBitmap(
-                    source, matrix, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-                )
-                source.recycle()
-                val clear = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
-                val target = Canvas(frames[current])
-                target.drawRect(safeRect, clear)
-                target.drawBitmap(transformed, safeRect.left.toFloat(), safeRect.top.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-                transformed.recycle()
-                selectionRect = safeRect
-                refresh()
-            }.setNegativeButton("Cancelar", null).show()
+                Canvas(frames[current]).drawBitmap(transformed, src, clipped, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                selectionRect = clipped
+            } else selectionRect = null
+            transformed.recycle()
+            refresh()
+        }.setNegativeButton("Cancelar", null).show()
     }
 
     private fun clearCurrentFrame() {
