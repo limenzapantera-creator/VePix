@@ -133,7 +133,7 @@ class MainActivity : Activity() {
         layers.forEach { layer ->
             if (layer.visible && !layer.bitmap.isRecycled && layer.opacity > 0) {
                 val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = layer.opacity.coerceIn(0, 255) }
-                canvas.drawBitmap(layer.bitmap, 0f, 0f, paint)
+                canvas.drawBitmap(layer.bitmap, null, Rect(0, 0, width, height), paint)
             }
         }
         return output
@@ -141,7 +141,7 @@ class MainActivity : Activity() {
 
     private fun composeFrame(index: Int): Bitmap {
         val layers = frameLayers[index].map { LayerSnapshot(it.name, it.bitmap, it.visible, it.opacity) }
-        return composeLayers(layers, frames[index].width, frames[index].height)
+        return composeLayers(layers, canvasWidth, canvasHeight)
     }
 
     private fun drawFrameLayers(canvas: Canvas, index: Int, destination: RectF, overallAlpha: Int = 255) {
@@ -1827,7 +1827,7 @@ class MainActivity : Activity() {
         // nearly all memory on entry-level Android devices.
         val runtime = Runtime.getRuntime()
         val availableHeap = (runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()).coerceAtLeast(0L)
-        val bytesPerFrame = frames.firstOrNull()?.let { it.width.toLong() * it.height.toLong() * 4L } ?: 0L
+        val bytesPerFrame = canvasWidth.toLong() * canvasHeight.toLong() * 4L
         val estimatedBytes = bytesPerFrame * frames.size.toLong()
         val safeBudget = (availableHeap * 0.35).toLong()
         if (estimatedBytes > safeBudget) {
