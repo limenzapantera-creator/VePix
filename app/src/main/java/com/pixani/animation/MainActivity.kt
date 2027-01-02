@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     private var showRuler = true
     private var showGrid = false
     private var symmetry = false
+    private var filledShapes = false
     private var eraser = false
     private var selectionRect: Rect? = null
     private var selectionBitmap: Bitmap? = null
@@ -121,6 +122,10 @@ class MainActivity : Activity() {
         tools.addView(button("Línea") { eraser = false; toolMode = 1 })
         tools.addView(button("Rect.") { eraser = false; toolMode = 2 })
         tools.addView(button("Óvalo") { eraser = false; toolMode = 3 })
+        tools.addView(button(if (filledShapes) "Formas llenas ✓" else "Formas llenas") {
+            filledShapes = !filledShapes
+            refresh()
+        })
         tools.addView(button("Relleno") { eraser = false; toolMode = 4 })
         tools.addView(button("Cuentagotas") { eraser = false; toolMode = 5 })
         tools.addView(button("Regla") { showRuler = !showRuler; refresh() })
@@ -1380,7 +1385,7 @@ class MainActivity : Activity() {
                     if (drawing && event.action == MotionEvent.ACTION_UP && toolMode != 0 && toolMode != 6 && toolMode != 7) {
                         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                             color = brushColor
-                            style = Paint.Style.STROKE
+                            style = if (filledShapes && (toolMode == 2 || toolMode == 3)) Paint.Style.FILL else Paint.Style.STROKE
                             strokeWidth = brushWidth * event.pressure.coerceIn(0.25f, 1.5f)
                             strokeCap = Paint.Cap.ROUND
                             strokeJoin = Paint.Join.ROUND
