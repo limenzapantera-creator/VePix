@@ -703,11 +703,14 @@ class MainActivity : Activity() {
             val side = min(width, height).toFloat() - dp(12)
             val left = (width - side) / 2f
             val top = (height - side) / 2f
-            val x = ((event.x - left - panX + (side * zoom - side) / 2f) / (side * zoom) * frames[current].width).coerceIn(0f, frames[current].width.toFloat())
-            val y = ((event.y - top - panY + (side * zoom - side) / 2f) / (side * zoom) * frames[current].height).coerceIn(0f, frames[current].height.toFloat())
+            val scaledSide = side * zoom
+            val canvasLeft = left + panX - (scaledSide - side) / 2f
+            val canvasTop = top + panY - (scaledSide - side) / 2f
+            val x = ((event.x - canvasLeft) / scaledSide * frames[current].width).coerceIn(0f, frames[current].width.toFloat())
+            val y = ((event.y - canvasTop) / scaledSide * frames[current].height).coerceIn(0f, frames[current].height.toFloat())
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    if (event.x < left || event.x > left + side || event.y < top || event.y > top + side) return false
+                    if (event.x < canvasLeft || event.x > canvasLeft + scaledSide || event.y < canvasTop || event.y > canvasTop + scaledSide) return false
                     pushUndoSnapshot()
                     lastX = x; lastY = y; startX = x; startY = y; lastTouchX = event.x; lastTouchY = event.y; drawing = true
                     if (toolMode == 6) return true
