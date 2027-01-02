@@ -767,11 +767,22 @@ class MainActivity : Activity() {
         val actions = arrayOf("Voltear horizontal", "Voltear vertical", "Girar 90°", "Girar 180°", "Escalar al 75%", "Escalar al 125%")
         AlertDialog.Builder(this).setTitle("Transformar selección").setItems(actions) { _, which ->
             val bounds = Rect(rect)
-            val source = Bitmap.createBitmap(frames[current], bounds.left, bounds.top, bounds.width(), bounds.height())
+            val source = try {
+                Bitmap.createBitmap(frames[current], bounds.left, bounds.top, bounds.width(), bounds.height())
+            } catch (_: OutOfMemoryError) {
+                Toast.makeText(this, "No hay memoria para transformar esa selección.", Toast.LENGTH_LONG).show()
+                return@setItems
+            }
             val swap = which == 2
             val outW = if (swap) bounds.height() else bounds.width()
             val outH = if (swap) bounds.width() else bounds.height()
-            val transformed = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val transformed = try {
+                Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            } catch (_: OutOfMemoryError) {
+                source.recycle()
+                Toast.makeText(this, "No hay memoria para crear la transformación.", Toast.LENGTH_LONG).show()
+                return@setItems
+            }
             val transformPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             val transformCanvas = Canvas(transformed)
             when (which) {
@@ -997,7 +1008,12 @@ class MainActivity : Activity() {
                 finishSelectionForFrameChange()
                 if (!pushUndoSnapshot()) return@setItems
                 val source = frames[current]
-                val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+                val output = try {
+                    Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+                } catch (_: OutOfMemoryError) {
+                    Toast.makeText(this, "No hay memoria para transformar el fotograma.", Toast.LENGTH_LONG).show()
+                    return@setItems
+                }
                 val matrix = Matrix()
                 when (which) {
                     0 -> { matrix.setScale(-1f, 1f); matrix.postTranslate(source.width.toFloat(), 0f) }
@@ -2257,7 +2273,11 @@ class MainActivity : Activity() {
                         return true
                     }
                     if (toolMode == 4) {
-                        floodFill(frames[current], x.toInt(), y.toInt(), brushColor)
+                        try {
+                            floodFill(frames[current], x.toInt(), y.toInt(), brushColor)
+                        } catch (_: OutOfMemoryError) {
+                            Toast.makeText(this@MainActivity, "No hay memoria para rellenar esa zona.", Toast.LENGTH_LONG).show()
+                        }
                         drawing = false
                         invalidate()
                         return true
