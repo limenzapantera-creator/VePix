@@ -17,6 +17,8 @@ import java.io.BufferedOutputStream
 import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import java.util.zip.ZipInputStream
+import java.io.ByteArrayOutputStream
 import kotlin.math.max
 import kotlin.math.min
 
@@ -77,7 +79,9 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
         }
         header.addView(title, LinearLayout.LayoutParams(0, dp(46), 1f))
-        header.addView(button("Importar vídeo") { pickVideo() })
+        header.addView(button("Abrir") { openProject() })
+        header.addView(button("Guardar") { saveProject() })
+        header.addView(button("Vídeo") { pickVideo() })
         root.addView(header)
 
         val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
@@ -204,6 +208,8 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 41 && resultCode == RESULT_OK && data?.data != null) importVideo(data.data!!)
         if (requestCode == 42 && resultCode == RESULT_OK && data?.data != null) writeZip(data.data!!)
+        if (requestCode == 43 && resultCode == RESULT_OK && data?.data != null) writeProject(data.data!!)
+        if (requestCode == 44 && resultCode == RESULT_OK && data?.data != null) readProject(data.data!!)
     }
 
     private fun importVideo(uri: Uri) {
@@ -236,6 +242,89 @@ class MainActivity : Activity() {
                     current = 0; undo.clear(); refresh()
                     Toast.makeText(this, "${frames.size} fotogramas importados", Toast.LENGTH_LONG).show()
                 } else Toast.makeText(this, "El vídeo no contiene fotogramas legibles", Toast.LENGTH_LONG).show()
+            }
+        }.start()
+    }
+
+
+    private fun saveProject() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, "Proyecto_PixAni.pixani")
+        }
+        startActivityForResult(intent, 43)
+    }
+
+    private fun openProject() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(intent, 44)
+    }
+
+    private fun writeProject(uri: Uri) {
+        Thread {
+            try {
+                contentResolver.openOutputStream(uri)?.use { output ->
+                    ZipOutputStream(BufferedOutputStream(output)).use { zip ->
+                        zip.putNextEntry(ZipEntry("project.txt"))
+                        zip.write("PIXANI1\\nFPS=\${fps}\\nWIDTH=\${frames[0].width}\\nHEIGHT=\${frames[0].height}\\n".toByteArray())
+                        zip.closeEntry()
+                        frames.forEachIndexed { index, bitmap ->
+                            zip.putNextEntry(ZipEntry("frames/\${index.toString().padStart(5, '0')}.png"))
+                            bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)
+                            zip.closeEntry()
+                        }
+                    }
+                }
+                runOnUiThread { Toast.makeText(this, "Proyecto guardado", Toast.LENGTH_LONG).show() }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "Error guardando: \${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
+
+    private fun readProject(uri: Uri) {
+        Thread {
+            val loaded = mutableListOf<Bitmap>()
+            var loadedFps = 12
+            try {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    ZipInputStream(input).use { zip ->
+                        while (true) {
+                            val entry = zip.nextEntry ?: break
+                            if (entry.name == "project.txt") {
+                                val text = zip.readBytes().toString(Charsets.UTF_8)
+                                loadedFps = Regex("FPS=(\\\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 12
+                            } else if (entry.name.startsWith("frames/") && entry.name.endsWith(".png")) {
+                                val bytes = ByteArrayOutputStream()
+                                zip.copyTo(bytes)
+                                BitmapFactory.decodeByteArray(bytes.toByteArray(), 0, bytes.size())?.let {
+                                    loaded.add(it.copy(Bitmap.Config.ARGB_8888, true))
+                                    it.recycle()
+                                }
+                            }
+                            zip.closeEntry()
+                        }
+                    }
+                }
+                runOnUiThread {
+                    if (loaded.isNotEmpty()) {
+                        frames.forEach { it.recycle() }
+                        frames.clear()
+                        frames.addAll(loaded)
+                        fps = loadedFps.coerceIn(1, 30)
+                        current = 0
+                        undo.clear()
+                        refresh()
+                        Toast.makeText(this, "Proyecto abierto: \${frames.size} cuadros", Toast.LENGTH_LONG).show()
+                    } else Toast.makeText(this, "Archivo PixAni no válido", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                loaded.forEach { it.recycle() }
+                runOnUiThread { Toast.makeText(this, "No se pudo abrir: \${e.message}", Toast.LENGTH_LONG).show() }
             }
         }.start()
     }
