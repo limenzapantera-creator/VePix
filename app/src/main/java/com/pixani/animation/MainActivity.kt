@@ -461,7 +461,7 @@ class MainActivity : Activity() {
     private fun deleteFrame() {
         finishSelectionForFrameChange()
         if (frames.size <= 1) {
-            frames[0].eraseColor(Color.TRANSPARENT)
+            frameLayers[0].forEach { it.bitmap.eraseColor(Color.TRANSPARENT) }
         } else {
             frames.removeAt(current)
             frameLayers.removeAt(current).forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
@@ -941,6 +941,8 @@ class MainActivity : Activity() {
                     }
                     finishSelectionForFrameChange()
                     frames.add(current + 1, frame)
+                    frameLayers.add(current + 1, mutableListOf(PixLayer("Imagen importada", frame)))
+                    activeLayerIndices.add(current + 1, 0)
                     frameDurations.add(current + 1, 1000 / fps)
                     current++
                     clearHistory()
@@ -1040,9 +1042,15 @@ class MainActivity : Activity() {
             } finally { try { retriever.release() } catch (_: Exception) {} }
             runOnUiThread {
                 if (extracted.isNotEmpty()) {
-                    frames.forEach { it.recycle() }
+                    frameLayers.forEach { layers -> layers.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() } }
+                    frameLayers.clear()
+                    activeLayerIndices.clear()
                     frames.clear()
-                    frames.addAll(extracted)
+                    extracted.forEachIndexed { index, bitmap ->
+                        frameLayers += mutableListOf(PixLayer("Capa 1", bitmap))
+                        activeLayerIndices += 0
+                        frames += bitmap
+                    }
                     clearHistory()
                     frameDurations.clear()
                     repeat(frames.size) { frameDurations += 1000 / fps }
@@ -1134,9 +1142,15 @@ class MainActivity : Activity() {
                 }
                 runOnUiThread {
                     if (loaded.isNotEmpty()) {
-                        frames.forEach { it.recycle() }
+                        frameLayers.forEach { layers -> layers.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() } }
+                        frameLayers.clear()
+                        activeLayerIndices.clear()
                         frames.clear()
-                        frames.addAll(loaded)
+                        loaded.forEach { bitmap ->
+                            frameLayers += mutableListOf(PixLayer("Capa 1", bitmap))
+                            activeLayerIndices += 0
+                            frames += bitmap
+                        }
                         clearHistory()
                         frameDurations.clear()
                         frameDurations.addAll(loaded.indices.map { loadedDurations.getOrNull(it) ?: (1000 / loadedFps.coerceIn(1, 30)) })
@@ -1268,9 +1282,15 @@ class MainActivity : Activity() {
                 }
             }
             if (restored.isNotEmpty()) {
-                frames.forEach { if (!it.isRecycled) it.recycle() }
+                frameLayers.forEach { layers -> layers.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() } }
+                frameLayers.clear()
+                activeLayerIndices.clear()
                 frames.clear()
-                frames.addAll(restored)
+                restored.forEach { bitmap ->
+                    frameLayers += mutableListOf(PixLayer("Capa 1", bitmap))
+                    activeLayerIndices += 0
+                    frames += bitmap
+                }
                 fps = restoredFps
                 frameDurations.clear()
                 frameDurations.addAll(restored.indices.map { restoredDurations.getOrNull(it) ?: (1000 / fps).coerceIn(16, 10000) })
