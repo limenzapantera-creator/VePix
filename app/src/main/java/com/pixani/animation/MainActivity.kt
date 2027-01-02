@@ -805,12 +805,14 @@ class MainActivity : Activity() {
             try {
                 val columns = kotlin.math.ceil(kotlin.math.sqrt(frames.size.toDouble())).toInt().coerceAtLeast(1)
                 val rows = (frames.size + columns - 1) / columns
-                sheet = Bitmap.createBitmap(columns * frames[0].width, rows * frames[0].height, Bitmap.Config.ARGB_8888)
+                val cellSize = min(frames[0].width, min(4096 / columns, 4096 / rows)).coerceAtLeast(1)
+                sheet = Bitmap.createBitmap(columns * cellSize, rows * cellSize, Bitmap.Config.ARGB_8888)
                 val target = Canvas(sheet!!)
+                val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
                 frames.forEachIndexed { index, bitmap ->
-                    val x = (index % columns) * bitmap.width
-                    val y = (index / columns) * bitmap.height
-                    target.drawBitmap(bitmap, x.toFloat(), y.toFloat(), Paint(Paint.FILTER_BITMAP_FLAG))
+                    val x = (index % columns) * cellSize
+                    val y = (index / columns) * cellSize
+                    target.drawBitmap(bitmap, null, Rect(x, y, x + cellSize, y + cellSize), cellPaint)
                 }
                 contentResolver.openOutputStream(uri)?.use { output ->
                     if (!sheet!!.compress(Bitmap.CompressFormat.PNG, 100, output)) {
