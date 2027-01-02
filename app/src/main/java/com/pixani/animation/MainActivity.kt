@@ -138,6 +138,7 @@ class MainActivity : Activity() {
         tools.addView(button("Transformar") { showTransformDialog() })
         tools.addView(button("Selección") { toolMode = 7; eraser = false })
         tools.addView(button("Borrar selección") { deleteSelection() })
+        tools.addView(button("Duplicar selección") { duplicateSelection() })
         tools.addView(button("Transformar selección") { transformSelection() })
         tools.addView(button("Deseleccionar") { deselectRegion() })
         tools.addView(button("Mover vista") { toolMode = 6; eraser = false })
@@ -303,6 +304,34 @@ class MainActivity : Activity() {
         val clear = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
         Canvas(frames[current]).drawRect(selected, clear)
         selectionRect = null
+        refresh()
+    }
+
+    private fun duplicateSelection() {
+        val selected = selectionRect ?: run {
+            Toast.makeText(this, "Primero selecciona una región", Toast.LENGTH_SHORT).show()
+            return
+        }
+        commitSelectionMove()
+        val source = Rect(selected)
+        if (source.isEmpty || source.left < 0 || source.top < 0 ||
+            source.right > frames[current].width || source.bottom > frames[current].height) {
+            Toast.makeText(this, "La selección no es válida", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val copy = try {
+            Bitmap.createBitmap(frames[current], source.left, source.top, source.width(), source.height())
+        } catch (_: Exception) {
+            Toast.makeText(this, "No hay memoria suficiente para duplicar la selección", Toast.LENGTH_LONG).show()
+            return
+        }
+        val dx = min(12, frames[current].width - source.right)
+        val dy = min(12, frames[current].height - source.bottom)
+        val target = Rect(source).apply { offset(if (dx > 0) dx else -min(12, source.left), if (dy > 0) dy else -min(12, source.top)) }
+        pushUndoSnapshot()
+        Canvas(frames[current]).drawBitmap(copy, null, target, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        copy.recycle()
+        selectionRect = target
         refresh()
     }
 
