@@ -1074,6 +1074,10 @@ class MainActivity : Activity() {
         override fun onTouchEvent(event: MotionEvent): Boolean {
             scaleDetector.onTouchEvent(event)
             if (event.pointerCount > 1) {
+                if (movingSelection) {
+                    commitSelectionMove()
+                    invalidate()
+                }
                 val focusX = (event.getX(0) + event.getX(1)) / 2f
                 val focusY = (event.getY(0) + event.getY(1)) / 2f
                 if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
