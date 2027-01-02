@@ -25,8 +25,11 @@ import kotlin.math.max
 import kotlin.math.min
 
 class MainActivity : Activity() {
+    private data class PixLayer(var name: String, val bitmap: Bitmap, var visible: Boolean = true, var opacity: Int = 255)
     private val frames = mutableListOf<Bitmap>()
     private val frameDurations = mutableListOf<Int>() // milliseconds per frame
+    private val frameLayers = mutableListOf<MutableList<PixLayer>>()
+    private val activeLayerIndices = mutableListOf<Int>()
     private val undo = ArrayDeque<Bitmap>()
     private val redo = ArrayDeque<Bitmap>()
     private var toolMode = 0
@@ -70,11 +73,156 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(13, 13, 18)
         window.navigationBarColor = Color.rgb(13, 13, 18)
-        frames += Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
+        val firstLayer = PixLayer("Capa 1", Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888))
+        frameLayers += mutableListOf(firstLayer)
+        activeLayerIndices += 0
+        frames += firstLayer.bitmap
         frameDurations += 1000 / fps
         buildUi()
         refresh()
         restoreAutosave()
+    }
+
+    private fun ensureLayerState() {
+        while (frameLayers.size < frames.size) {
+            val index = frameLayers.size
+            frameLayers += mutableListOf(PixLayer("Capa 1", frames[index]))
+            activeLayerIndices += 0
+        }
+        while (frameLayers.size > frames.size) frameLayers.removeAt(frameLayers.lastIndex)
+        while (activeLayerIndices.size < frames.size) activeLayerIndices += 0
+        while (activeLayerIndices.size > frames.size) activeLayerIndices.removeAt(activeLayerIndices.lastIndex)
+        frameLayers.forEachIndexed { frameIndex, layers ->
+            if (layers.isEmpty()) layers += PixLayer("Capa 1", frames[frameIndex])
+            activeLayerIndices[frameIndex] = activeLayerIndices[frameIndex].coerceIn(0, layers.lastIndex)
+            frames[frameIndex] = layers[activeLayerIndices[frameIndex]].bitmap
+        }
+    }
+
+    private fun activeLayer(): PixLayer {
+        ensureLayerState()
+        return frameLayers[current][activeLayerIndices[current]]
+    }
+
+    private fun composeFrame(index: Int): Bitmap {
+        ensureLayerState()
+        val output = Bitmap.createBitmap(frames[index].width, frames[index].height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        frameLayers[index].forEach { layer ->
+            if (layer.visible && !layer.bitmap.isRecycled && layer.opacity > 0) {
+                val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = layer.opacity.coerceIn(0, 255) }
+                canvas.drawBitmap(layer.bitmap, 0f, 0f, paint)
+            }
+        }
+        return output
+    }
+
+    private fun showLayerManager() {
+        ensureLayerState()
+        val labels = frameLayers[current].mapIndexed { index, layer ->
+            (if (index == activeLayerIndices[current]) "● " else "") + layer.name +
+                (if (layer.visible) " · visible" else " · oculta") + " · \${layer.opacity * 100 / 255}%"
+        }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Capas · cuadro \${current + 1}")
+            .setItems(labels) { _, which ->
+                activeLayerIndices[current] = which
+                frames[current] = frameLayers[current][which].bitmap
+                refresh()
+                showLayerActions()
+            }
+            .setPositiveButton("Nueva capa") { _, _ -> addLayer() }
+            .setNeutralButton("Administrar") { _, _ -> showLayerActions() }
+            .setNegativeButton("Cerrar", null).show()
+    }
+
+    private fun showLayerActions() {
+        val actions = arrayOf("Nueva capa", "Duplicar capa activa", "Renombrar", "Mostrar/ocultar", "Opacidad", "Subir", "Bajar", "Eliminar")
+        AlertDialog.Builder(this).setTitle("Administrar capas").setItems(actions) { _, action ->
+            when (action) {
+                0 -> addLayer()
+                1 -> duplicateLayer()
+                2 -> renameLayer()
+                3 -> toggleLayerVisibility()
+                4 -> editLayerOpacity()
+                5 -> reorderLayer(-1)
+                6 -> reorderLayer(1)
+                7 -> deleteLayer()
+            }
+        }.show()
+    }
+
+    private fun addLayer() {
+        ensureLayerState()
+        val layers = frameLayers[current]
+        if (layers.size >= 12) { Toast.makeText(this, "Máximo 12 capas por fotograma", Toast.LENGTH_SHORT).show(); return }
+        val bitmap = Bitmap.createBitmap(frames[current].width, frames[current].height, Bitmap.Config.ARGB_8888)
+        layers.add(activeLayerIndices[current] + 1, PixLayer("Capa \${layers.size + 1}", bitmap))
+        activeLayerIndices[current]++
+        frames[current] = bitmap
+        clearHistory()
+        refresh()
+    }
+
+    private fun duplicateLayer() {
+        val layers = frameLayers[current]
+        if (layers.size >= 12) { Toast.makeText(this, "Máximo 12 capas por fotograma", Toast.LENGTH_SHORT).show(); return }
+        val source = activeLayer()
+        val copy = try { source.bitmap.copy(Bitmap.Config.ARGB_8888, true) } catch (_: OutOfMemoryError) { null }
+        if (copy == null) { Toast.makeText(this, "Memoria insuficiente para duplicar la capa", Toast.LENGTH_LONG).show(); return }
+        val index = activeLayerIndices[current] + 1
+        layers.add(index, PixLayer(source.name + " copia", copy, source.visible, source.opacity))
+        activeLayerIndices[current] = index
+        frames[current] = copy
+        clearHistory()
+        refresh()
+    }
+
+    private fun renameLayer() {
+        val layer = activeLayer()
+        val field = EditText(this).apply { setText(layer.name); setSelection(text.length) }
+        AlertDialog.Builder(this).setTitle("Nombre de capa").setView(field)
+            .setPositiveButton("Guardar") { _, _ ->
+                val name = field.text.toString().trim().take(32)
+                if (name.isNotEmpty()) layer.name = name
+                refresh()
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun toggleLayerVisibility() {
+        val layer = activeLayer()
+        layer.visible = !layer.visible
+        refresh()
+    }
+
+    private fun editLayerOpacity() {
+        val layer = activeLayer()
+        val seek = SeekBar(this).apply { max = 255; progress = layer.opacity }
+        AlertDialog.Builder(this).setTitle("Opacidad de \${layer.name}").setView(seek)
+            .setPositiveButton("Aplicar") { _, _ -> layer.opacity = seek.progress; refresh() }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun reorderLayer(delta: Int) {
+        val layers = frameLayers[current]
+        val from = activeLayerIndices[current]
+        val to = from + delta
+        if (to !in layers.indices) return
+        val layer = layers.removeAt(from)
+        layers.add(to, layer)
+        activeLayerIndices[current] = to
+        frames[current] = layers[to].bitmap
+        refresh()
+    }
+
+    private fun deleteLayer() {
+        val layers = frameLayers[current]
+        if (layers.size <= 1) { Toast.makeText(this, "Cada fotograma necesita al menos una capa", Toast.LENGTH_SHORT).show(); return }
+        val removed = layers.removeAt(activeLayerIndices[current])
+        if (!removed.bitmap.isRecycled) removed.bitmap.recycle()
+        activeLayerIndices[current] = activeLayerIndices[current].coerceAtMost(layers.lastIndex)
+        frames[current] = layers[activeLayerIndices[current]].bitmap
+        clearHistory()
+        refresh()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
