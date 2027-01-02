@@ -508,6 +508,11 @@ class MainActivity : Activity() {
                 source.recycle()
                 bitmap = null
                 runOnUiThread {
+                    if (frames.size >= 120) {
+                        frame.recycle()
+                        Toast.makeText(this, "Límite de 120 fotogramas por proyecto", Toast.LENGTH_SHORT).show()
+                        return@runOnUiThread
+                    }
                     frames.add(current + 1, frame)
                     frameDurations.add(current + 1, 1000 / fps)
                     current++
