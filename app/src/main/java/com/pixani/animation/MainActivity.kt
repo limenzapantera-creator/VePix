@@ -758,7 +758,7 @@ class MainActivity : Activity() {
                             zip.closeEntry()
                         }
                         zip.putNextEntry(ZipEntry("pixani.txt"))
-                        zip.write("PixAni frame sequence\nFPS=$fps\nFrames=${frames.size}\n".toByteArray())
+                        zip.write("PixAni frame sequence\nFPS=$fps\nFrames=${frames.size}\nWIDTH=${frames[0].width}\nHEIGHT=${frames[0].height}\nDURATIONS=${frameDurations.joinToString(",")}\n".toByteArray())
                         zip.closeEntry()
                     }
                 }
