@@ -737,11 +737,26 @@ class MainActivity : Activity() {
         private val canvasPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val scaleDetector = ScaleGestureDetector(this@MainActivity, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: ScaleGestureDetector): Boolean {
-                zoom = (zoom * detector.scaleFactor).coerceIn(1f, 4f)
+                val oldZoom = zoom
+                val newZoom = (oldZoom * detector.scaleFactor).coerceIn(1f, 4f)
+                val centerX = width / 2f
+                val centerY = height / 2f
+                val ratio = newZoom / oldZoom
+                panX = detector.focusX - centerX - (detector.focusX - centerX - panX) * ratio
+                panY = detector.focusY - centerY - (detector.focusY - centerY - panY) * ratio
+                zoom = newZoom
+                clampPan()
                 invalidate()
                 return true
             }
         })
+
+        private fun clampPan() {
+            val side = min(width, height).toFloat() - dp(12)
+            val limit = (side * (zoom - 1f) / 2f).coerceAtLeast(0f)
+            panX = panX.coerceIn(-limit, limit)
+            panY = panY.coerceIn(-limit, limit)
+        }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
@@ -800,6 +815,7 @@ class MainActivity : Activity() {
                 } else if (event.actionMasked == MotionEvent.ACTION_MOVE) {
                     panX += focusX - previousFocusX
                     panY += focusY - previousFocusY
+                    clampPan()
                     previousFocusX = focusX
                     previousFocusY = focusY
                     invalidate()
@@ -850,6 +866,7 @@ class MainActivity : Activity() {
                     if (toolMode == 6) {
                         panX += event.x - lastTouchX
                         panY += event.y - lastTouchY
+                        clampPan()
                         lastTouchX = event.x
                         lastTouchY = event.y
                     } else if (toolMode == 0) {
