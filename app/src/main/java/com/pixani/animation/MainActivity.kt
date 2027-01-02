@@ -1079,14 +1079,32 @@ class MainActivity : Activity() {
                     Toast.makeText(this, "No hay memoria para transformar el fotograma.", Toast.LENGTH_LONG).show()
                     return@setItems
                 }
-                val matrix = Matrix()
-                when (which) {
-                    0 -> { matrix.setScale(-1f, 1f); matrix.postTranslate(source.width.toFloat(), 0f) }
-                    1 -> { matrix.setScale(1f, -1f); matrix.postTranslate(0f, source.height.toFloat()) }
-                    2 -> { matrix.setRotate(90f, source.width / 2f, source.height / 2f) }
-                    else -> { matrix.setRotate(180f, source.width / 2f, source.height / 2f) }
+                val transformPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                if (which == 2) {
+                    val rotation = Matrix().apply { postRotate(90f) }
+                    val rotated = try {
+                        Bitmap.createBitmap(source, 0, 0, source.width, source.height, rotation, true)
+                    } catch (_: OutOfMemoryError) {
+                        output.recycle()
+                        Toast.makeText(this, "No hay memoria para girar el fotograma.", Toast.LENGTH_LONG).show()
+                        return@setItems
+                    }
+                    val scale = min(source.width.toFloat() / rotated.width, source.height.toFloat() / rotated.height)
+                    val targetWidth = rotated.width * scale
+                    val targetHeight = rotated.height * scale
+                    val target = RectF((source.width - targetWidth) / 2f, (source.height - targetHeight) / 2f,
+                        (source.width + targetWidth) / 2f, (source.height + targetHeight) / 2f)
+                    Canvas(output).drawBitmap(rotated, null, target, transformPaint)
+                    rotated.recycle()
+                } else {
+                    val matrix = Matrix()
+                    when (which) {
+                        0 -> { matrix.setScale(-1f, 1f); matrix.postTranslate(source.width.toFloat(), 0f) }
+                        1 -> { matrix.setScale(1f, -1f); matrix.postTranslate(0f, source.height.toFloat()) }
+                        else -> { matrix.setRotate(180f, source.width / 2f, source.height / 2f) }
+                    }
+                    Canvas(output).drawBitmap(source, matrix, transformPaint)
                 }
-                Canvas(output).drawBitmap(source, matrix, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
                 source.recycle()
                 frameLayers[current][activeLayerIndices[current]].bitmap = output
                 frames[current] = output
