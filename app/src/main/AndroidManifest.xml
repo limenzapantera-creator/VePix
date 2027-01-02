@@ -3,6 +3,7 @@
     <application
         android:allowBackup="true"
         android:label="PixAni"
+        android:icon="@drawable/ic_pixani"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
         <activity
